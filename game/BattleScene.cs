@@ -84,6 +84,9 @@ public partial class BattleScene : Control
 		battle.turn_skipped   += (who, effect) => writeLog($"{who.name} is frozen and skips the turn!", StatusLook.textColor(effect));
 		battle.thermal_shocked += who => writeLog($"Thermal Shock on {who.name}!", StatusLook.thermal_color);
 		battle.boss_attacking  += attack => writeLog($"The Ramen Bowl uses {attack.name}!");
+		battle.cleansed        += (who, removed) => writeLog(removed.Count == 0
+			? $"{who.name} had nothing to revert"
+			: $"{who.name}'s debuffs are reverted ({removed.Count})", StatusLook.cleanse_color);
 
 		log.BbcodeEnabled = true;
 		boss_hp_label.AddSibling(boss_badges);

@@ -21,6 +21,7 @@ public static class StatusLook
     public static readonly Color attack_text_color  = new("#ffd2de");
     public static readonly Color faded_color     = new("#9a9aa6");
     public static readonly Color thermal_color   = new("#ffe2c4");   // white-hot, where fire meets ice
+    public static readonly Color cleanse_color   = new("#8fe3d0");   // Git Revert
 
 
     public static Color color(StatusEffect effect) => effect switch

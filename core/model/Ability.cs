@@ -125,14 +125,13 @@ public abstract record Ability
 
 
         /**
-         *  Removes debuffs on entire team.
-         *  TODO: implement.
+         *  Removes every debuff from one ally. A frozen ally thaws in time to act this round.
          */
         public sealed record GitRevert() : Support("Git Revert", 1)
         {
             public override void execute(Battle battle, Combatant.Hero receiver)
             {
-                
+                battle.cleanse(receiver);
             }
         }
     }

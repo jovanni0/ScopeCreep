@@ -557,4 +557,72 @@ public class StatusTests
         Assert.Equal(StatusRules.STAT_DROP_DURATION, boss.statuses[StatusEffect.DEFENSE_DROP]);
         Assert.Equal(StatusRules.STAT_DROP_DURATION, boss.statuses[StatusEffect.ATTACK_DROP]);
     }
+
+
+    [Fact]
+    public void gitRevertRemovesEveryDebuffFromTheChosenAllyOnly()
+    {
+        var battle   = newBattle();
+        var coder    = battle.state.heroes[0];
+        var designer = battle.state.heroes[1];
+        battle.applyStatus(designer, StatusEffect.BURN);
+        battle.applyStatus(designer, StatusEffect.DEFENSE_DROP);
+        battle.applyStatus(designer, StatusEffect.ATTACK_DROP);
+        battle.applyStatus(coder, StatusEffect.BURN);
+        IReadOnlyList<StatusEffect>? removed = null;
+        battle.cleansed += (who, effects) => removed = effects;
+
+        battle.useSupportAbility(coder, new Ability.Support.GitRevert(), designer);
+
+        Assert.Empty(designer.statuses);
+        Assert.True(coder.hasStatus(StatusEffect.BURN));
+        Assert.Equal(3, removed!.Count);
+    }
+
+
+    [Fact]
+    public void gitRevertOnAnAllyWithoutDebuffsReportsNothingRemoved()
+    {
+        var battle = newBattle();
+        IReadOnlyList<StatusEffect>? removed = null;
+        battle.cleansed += (who, effects) => removed = effects;
+
+        battle.useSupportAbility(battle.state.heroes[0], new Ability.Support.GitRevert(), battle.state.heroes[1]);
+
+        Assert.Empty(removed!);
+    }
+
+
+    [Fact]
+    public async Task gitRevertThawsAFrozenAllyInTimeToActThisRound()
+    {
+        var battle   = newBattle();
+        var coder    = battle.state.heroes[0];
+        var designer = battle.state.heroes[1];
+        var coffee   = new Ability.Self.CoffeeBreak();
+        battle.applyStatus(designer, StatusEffect.FREEZE);
+        await battle.runBossTurn();   // round 2: the designer is frozen out
+        Assert.False(battle.canUse(designer, coffee));
+
+        battle.useSupportAbility(coder, new Ability.Support.GitRevert(), designer);
+
+        Assert.True(battle.canUse(designer, coffee));
+        Assert.False(battle.is_hero_phase_over);
+    }
+
+
+    [Fact]
+    public void gitRevertDoesNotGiveBackATurnTheAllyAlreadyUsed()
+    {
+        var battle   = newBattle();
+        var coder    = battle.state.heroes[0];
+        var designer = battle.state.heroes[1];
+        battle.useSelfAbility(designer, new Ability.Self.CoffeeBreak());
+        battle.applyStatus(designer, StatusEffect.BURN);
+
+        battle.useSupportAbility(coder, new Ability.Support.GitRevert(), designer);
+
+        Assert.True(battle.is_hero_phase_over);
+    }
 }
+

@@ -42,7 +42,8 @@ public static class AbilityInfo
         ],
         Ability.Support.GitRevert =>
         [
-            "Removes an ally's debuffs (not in the game yet)",
+            "Removes all of an ally's debuffs",
+            "A frozen ally thaws and can act this round",
         ],
         Ability.Self.CoffeeBreak =>
         [

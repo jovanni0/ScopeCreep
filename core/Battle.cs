@@ -28,9 +28,12 @@ public class Battle
     public event Action<Combatant, StatusEffect>?       status_ended;
     public event Action<Combatant, StatusEffect>?       turn_skipped;   // the effect that made the combatant lose its turn
     public event Action<BossAttack>?                    boss_attacking;   // the attack the boss picked, before anyone defends
+    public event Action<Combatant, IReadOnlyList<StatusEffect>>? cleansed;   // the effects removed; empty if there were none
     public event Action<Combatant>?                     thermal_shocked;   // raised right before the boosted damage lands; the freeze and burn are already gone
 
     public bool is_hero_phase_over => state.heroes.All(it => it.has_acted || it.is_down);
+
+    private readonly HashSet<Combatant.Hero> frozen_out = [];   // heroes losing this round to a freeze, not to having acted
     
 
     public Battle(BattleState state)
@@ -206,6 +209,28 @@ public class Battle
 
 
     /**
+     *  Remove every status effect from the target (they are all debuffs). A hero who was losing this round to
+     *  a freeze gets the round back.
+     */
+    public void cleanse(Combatant target)
+    {
+        var removed = target.statuses.Keys.ToList();
+
+        foreach (var effect in removed)
+        {
+            target.removeStatus(effect);
+        }
+
+        if (target is Combatant.Hero hero && frozen_out.Remove(hero))
+        {
+            hero.has_acted = false;
+        }
+
+        cleansed?.Invoke(target, removed);
+    }
+
+
+    /**
      *  Put the effect on the target, or refresh its duration if it already has it.
      */
     public void applyStatus(Combatant target, StatusEffect effect)
@@ -307,6 +332,7 @@ public class Battle
      */
     private void startHeroTurns()
     {
+        frozen_out.Clear();
         if (state.status != BattleStatus.IN_PROGRESS) return;
 
         foreach (var hero in state.heroes.Where(it => !it.is_down))
@@ -316,6 +342,7 @@ public class Battle
             if (hero.hasStatus(StatusEffect.FREEZE))
             {
                 hero.has_acted = true;
+                frozen_out.Add(hero);
             }
         }
     }

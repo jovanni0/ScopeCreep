@@ -44,7 +44,7 @@ Example: the Designer freezes the boss, the Coder uses Firewall in the same roun
 Both heroes have 40 HP.
 
 **The Coder** (support + fire damage):
-  - *Git Revert*: cleans up debuffs from an ally.
+  - *Git Revert*: removes every debuff from one ally (burn, freeze, defense and attack drops). A frozen ally thaws in time to act this round.
   - *Hotfix*:     heals an ally for 15 HP.
   - *Firewall*:   10 fire damage + burn (20%).
 
@@ -129,7 +129,7 @@ The current values; each lives in one constant in the code, so tuning is a one-l
 | 4  | Boss phases             | phase 1 -> heal to full -> phase 2, swaps attacks, weakness and sprite       | the boss                                | done (no sprite swap yet)                       |
 | 5  | Status effects          | burn and freeze, with durations, applied by chance                          | Firewall, FreezeFrame, Scalding Broth   | done (Scalding Broth not in yet)                |
 | 6  | Stat modifiers          | defense drop and attack drop (25%, 4 rounds, refresh on reapply)             | Negative Space, MEATeor Shower          | done                                            |
-| 7  | Cleanse                 | remove debuffs from a hero                                                  | Git Revert, Thermal Shock               | Thermal Shock part done; Git Revert not yet     |
+| 7  | Cleanse                 | remove debuffs from a hero                                                  | Git Revert, Thermal Shock               | done                                            |
 | 8  | Boss AI                 | picks one of the current phase's attacks at random each turn                | the boss turn                           | done (phase 2 attacks not in yet)               |
 | 9  | Dodge & parry           | dodge key per hero, parry quick time event with a random key and a ring     | every boss attack                       | done                                            |
 | 10 | Hit/miss & chance rolls | miss chance, debuff chances, seedable RNG                                   | Pixel Perfect, all chance-based debuffs | chance rolls done; Pixel Perfect miss not yet   |

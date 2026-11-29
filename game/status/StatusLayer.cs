@@ -31,6 +31,9 @@ namespace ScopeCreep.Game.status;
  *  the target takes damage; an attack drop is rose motes draining off it. Their popups sink instead of rising, and
  *  a drop lands with a burst of particles falling down.
  *
+ *  Git Revert: a cyan ring sweeps out from the ally and sparkles drift up, like an undo; the debuff visuals clear
+ *  at the same moment.
+ *
  *  Everything is drawn in child nodes on top of the sprites, never on the sprites themselves, so it doesn't fight
  *  the dodge & parry animations (which move, scale and tint the sprites) and follows the sprite through jumps
  *  and knockbacks.
@@ -74,6 +77,7 @@ public partial class StatusLayer : Control
         battle.status_ticked  += onTicked;
         battle.damaged        += onDamaged;
         battle.thermal_shocked += who => shocked.Add(who);
+        battle.cleansed        += onCleansed;
         battle.status_ended   += onEnded;
         battle.turn_skipped   += onTurnSkipped;
     }
@@ -149,6 +153,49 @@ public partial class StatusLayer : Control
         // the turn has come: the ice shatters now, not at the next refresh
         ice[who].setFrozen(false);
         showEnded(who, effect);
+    }
+
+
+    private void onCleansed(Combatant who, IReadOnlyList<StatusEffect> removed)
+    {
+        if (removed.Count == 0)
+        {
+            floatText(who, "nothing to revert", StatusLook.faded_color, 18, pop: 1f);
+            return;
+        }
+
+        refresh();   // put out the fire, shatter the ice, drop the outlines now, with the wave
+        revertWave(sprites[who]);
+        floatText(who, "REVERTED", StatusLook.cleanse_color, 30, pop: 1.9f);
+    }
+
+
+    /**
+     *  A ring sweeping outward from the sprite plus sparkles drifting up: the debuffs being undone.
+     */
+    private void revertWave(Control sprite)
+    {
+        float size  = Mathf.Max(sprite.Size.X, sprite.Size.Y) * 1.2f;
+        var   style = new StyleBoxFlat { DrawCenter = false, BorderColor = StatusLook.cleanse_color };
+        style.SetBorderWidthAll(4);
+        style.SetCornerRadiusAll((int)(size / 2));
+
+        var ring = new Panel { MouseFilter = MouseFilterEnum.Ignore, Size = Vector2.One * size };
+        ring.AddThemeStyleboxOverride("panel", style);
+        AddChild(ring);
+        ring.GlobalPosition = sprite.GlobalPosition + sprite.Size / 2 - ring.Size / 2;
+        ring.PivotOffset    = ring.Size / 2;
+        ring.Scale          = Vector2.One * 0.3f;
+
+        var sweep = ring.CreateTween().SetParallel();
+        sweep.TweenProperty(ring, "scale", Vector2.One * 1.3f, 0.45).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        sweep.TweenProperty(ring, "modulate:a", 0.0, 0.45).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+        sweep.Chain().TweenCallback(Callable.From(ring.QueueFree));
+
+        var ramp = new Gradient();
+        ramp.SetColor(0, Colors.White);
+        ramp.SetColor(1, StatusLook.cleanse_color with { A = 0 });
+        burst(sprite, 26, ramp, spread: 35, speed: (40, 120), gravity: -160, is_additive: true);
     }
 
 
