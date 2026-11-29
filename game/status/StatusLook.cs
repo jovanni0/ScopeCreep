@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Godot;
 using ScopeCreep.Core.enums;
-using ScopeCreep.Core.status;
 
 namespace ScopeCreep.Game.status;
 
@@ -93,28 +92,6 @@ public static class StatusLook
         StatusEffect.FREEZE       => $"{name} thaws out",
         StatusEffect.DEFENSE_DROP => $"{name}'s defense is back to normal",
         StatusEffect.ATTACK_DROP  => $"{name}'s attack is back to normal",
-        _ => throw new UnreachableException()
-    };
-
-
-    private static string roundsLeft(int left) => $"{left} round{(left == 1 ? "" : "s")} left.";
-
-
-    /** Tooltip text: what the effect does, then how long it has left. */
-    public static string describe(StatusEffect effect, int left) => effect switch
-    {
-        StatusEffect.BURN =>
-            $"Takes {StatusRules.BURN_DAMAGE} fire damage at the end of each round (double if weak to fire).\n" +
-            roundsLeft(left),
-        StatusEffect.FREEZE =>
-            (left >= StatusRules.FREEZE_TURNS
-                ? "Frozen solid: skips its next turn."
-                : "Already skipped a turn. Thaws when its next turn comes.") +
-            $"\nFire deals +{StatusRules.THERMAL_SHOCK_BONUS_PERCENT}% damage (Thermal Shock), which thaws it and puts out any burn.",
-        StatusEffect.DEFENSE_DROP =>
-            $"Takes {StatusRules.DEFENSE_DROP_PERCENT}% more damage.\n{roundsLeft(left)}",
-        StatusEffect.ATTACK_DROP =>
-            $"Deals {StatusRules.ATTACK_DROP_PERCENT}% less damage.\n{roundsLeft(left)}",
         _ => throw new UnreachableException()
     };
 }

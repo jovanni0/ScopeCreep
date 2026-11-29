@@ -2,6 +2,7 @@ using System;
 using Godot;
 using ScopeCreep.Core;
 using ScopeCreep.Core.model;
+using ScopeCreep.Game.popup;
 using ScopeCreep.Game.status;
 
 namespace ScopeCreep.Game;
@@ -58,8 +59,10 @@ public partial class HeroPanel : PanelContainer
 
 		foreach (var ability in hero.abilities)
 		{
-			var button = new Button
+			var button = new CardButton
 			{
+				card        = AbilityInfo.content(ability),
+				TooltipText = ability.name,
 				Text = ability.cost == 0 ? $"{ability.name} (free)" : $"{ability.name} ({ability.cost} SP)",
 				Disabled = is_targeting || is_boss_acting || !battle.canUse(hero, ability),
 				Alignment = HorizontalAlignment.Left,

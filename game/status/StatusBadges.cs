@@ -3,6 +3,7 @@ using System.Linq;
 using Godot;
 using ScopeCreep.Core.enums;
 using ScopeCreep.Core.model;
+using ScopeCreep.Game.popup;
 
 namespace ScopeCreep.Game.status;
 
@@ -14,7 +15,7 @@ namespace ScopeCreep.Game.status;
  */
 public partial class StatusBadges : HBoxContainer
 {
-    private readonly Dictionary<StatusEffect, Label> badges       = new();
+    private readonly Dictionary<StatusEffect, CardLabel> badges       = new();
     private readonly Dictionary<StatusEffect, int>   shown_rounds = new();
 
 
@@ -54,7 +55,8 @@ public partial class StatusBadges : HBoxContainer
             }
 
             badge.Text           = StatusLook.badgeText(effect, rounds);
-            badge.TooltipText    = StatusLook.describe(effect, rounds);
+            badge.TooltipText    = badge.Text;
+            badge.card           = StatusInfo.content(effect, rounds);
             shown_rounds[effect] = rounds;
         }
     }
@@ -70,7 +72,7 @@ public partial class StatusBadges : HBoxContainer
     }
 
 
-    private static Label makeBadge(StatusEffect effect)
+    private static CardLabel makeBadge(StatusEffect effect)
     {
         var color = StatusLook.color(effect);
 
@@ -86,7 +88,7 @@ public partial class StatusBadges : HBoxContainer
         style.ContentMarginTop    = 1;
         style.ContentMarginBottom = 1;
 
-        var badge = new Label
+        var badge = new CardLabel
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment   = VerticalAlignment.Center,

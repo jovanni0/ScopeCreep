@@ -35,10 +35,12 @@ public abstract record Ability
          */
         public sealed record Firewall() : Offensive("Firewall", 2)
         {
+            public const int DAMAGE = 10;
+
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
                 bool is_thermal_shock = Battle.isThermalShock(target, Element.FIRE);
-                bool is_hit           = battle.dealDamageToBoss(user, this, 10, Element.FIRE);
+                bool is_hit           = battle.dealDamageToBoss(user, this, DAMAGE, Element.FIRE);
 
                 if (is_hit && !is_thermal_shock)
                 {
@@ -53,9 +55,11 @@ public abstract record Ability
          */
         public sealed record FreezeFrame() : Offensive("Freeze Frame", 2)
         {
+            public const int DAMAGE = 10;
+
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                bool is_hit = battle.dealDamageToBoss(user, this, 10, Element.ICE);
+                bool is_hit = battle.dealDamageToBoss(user, this, DAMAGE, Element.ICE);
 
                 if (is_hit)
                 {
@@ -70,9 +74,11 @@ public abstract record Ability
          */
         public sealed record PixelPerfect() : Offensive("Pixel Perfect", 3)
         {
+            public const int DAMAGE = 20;
+
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                battle.dealDamageToBoss(user, this, 20, Element.NONE);
+                battle.dealDamageToBoss(user, this, DAMAGE, Element.NONE);
             }
         }
 
@@ -109,9 +115,11 @@ public abstract record Ability
          */
         public sealed record Hotfix() : Support("Hotfix", 3)
         {
+            public const int HEAL = 15;
+
             public override void execute(Battle battle, Combatant.Hero receiver)
             {
-                battle.heal(receiver, 15);
+                battle.heal(receiver, HEAL);
             }
         }
 
@@ -146,9 +154,11 @@ public abstract record Ability
          */
         public sealed record CoffeeBreak() : Self("Coffee Break", 0)
         {
+            public const int SP_GAIN = 2;
+
             public override void execute(Battle battle, Combatant.Hero user)
             {
-                battle.gainSpiritPoints(2);
+                battle.gainSpiritPoints(SP_GAIN);
             }
         }
     }
