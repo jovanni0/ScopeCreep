@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using ScopeCreep.Core;
+using ScopeCreep.Core.boss;
 using ScopeCreep.Core.defense;
 using ScopeCreep.Core.enums;
 using ScopeCreep.Core.model;
@@ -59,6 +60,7 @@ public partial class BattleScene : Control
 		state.heroes.Add(Combatant.Hero.coder());
 		state.heroes.Add(Combatant.Hero.designer());
 		battle = new Battle(state);
+		battle.boss_brain = new BossBrain(battle.rng);
 
 		hero_panels = [coder_panel, designer_panel];
 		for (int i = 0; i < hero_panels.Length; i++)
@@ -81,6 +83,7 @@ public partial class BattleScene : Control
 		battle.status_ended   += (who, effect) => writeLog(StatusLook.endedLog(who.name, effect), StatusLook.faded_color);
 		battle.turn_skipped   += (who, effect) => writeLog($"{who.name} is frozen and skips the turn!", StatusLook.textColor(effect));
 		battle.thermal_shocked += who => writeLog($"Thermal Shock on {who.name}!", StatusLook.thermal_color);
+		battle.boss_attacking  += attack => writeLog($"The Ramen Bowl uses {attack.name}!");
 
 		log.BbcodeEnabled = true;
 		boss_hp_label.AddSibling(boss_badges);
@@ -219,6 +222,7 @@ public partial class BattleScene : Control
 			(state.heroes[1], designer_sprite, "defend_designer", Key.J),
 		]);
 		battle.defense_input = defense_layer;
+		defense_layer.counter_landed += onCounterLanded;
 	}
 
 
@@ -275,6 +279,21 @@ public partial class BattleScene : Control
 			defense_layer.showDamage(hero, amount);
 			refresh();
 		}
+		else if (is_boss_acting)
+		{
+			defense_layer.showCounter(amount);   // a parry: shown when the projectile flies back into the boss
+		}
+	}
+
+
+	/**
+	 *  The parried projectile reached the boss. Only the counter comes off the bar here: the battle state may
+	 *  already include round end damage that hasn't been shown yet.
+	 */
+	private void onCounterLanded(int amount)
+	{
+		boss_hp_bar.Value  = Mathf.Max(0, boss_hp_bar.Value - amount);
+		boss_hp_label.Text = $"{(int)boss_hp_bar.Value}/{battle.state.boss.max_hp}";
 	}
 
 
@@ -282,7 +301,7 @@ public partial class BattleScene : Control
 	{
 		DefenseResult.HIT   => $"{hero.name} gets hit",
 		DefenseResult.DODGE => $"{hero.name} dodges!",
-		DefenseResult.PARRY => $"{hero.name} parries! +{DefenseRules.PARRY_SP_GAIN} SP",
+		DefenseResult.PARRY => $"{hero.name} parries and counters! +{DefenseRules.PARRY_SP_GAIN} SP",
 		_ => throw new UnreachableException()
 	};
 

@@ -2,6 +2,7 @@ using ScopeCreep.Core.defense;
 using ScopeCreep.Core.enums;
 using ScopeCreep.Core.model;
 using ScopeCreep.Core.seams;
+using ScopeCreep.Core.status;
 
 namespace ScopeCreep.Core.Tests;
 
@@ -29,16 +30,43 @@ public class DefenseTests
 
 
     [Theory]
-    [InlineData(0.0,                                 DefenseResult.PARRY)]
-    [InlineData(DefenseRules.PARRY_WINDOW,           DefenseResult.PARRY)]
-    [InlineData(-DefenseRules.PARRY_WINDOW,          DefenseResult.PARRY)]
-    [InlineData(DefenseRules.PARRY_WINDOW + 0.01,    DefenseResult.DODGE)]
-    [InlineData(-DefenseRules.DODGE_WINDOW,          DefenseResult.DODGE)]
-    [InlineData(DefenseRules.DODGE_WINDOW + 0.01,    DefenseResult.HIT)]
-    [InlineData(-1.0,                                DefenseResult.HIT)]
-    public void pressIsJudgedByDistanceFromImpact(double press_offset, DefenseResult expected)
+    [InlineData(0.0,                               DefenseResult.DODGE)]
+    [InlineData(DefenseRules.DODGE_WINDOW,         DefenseResult.DODGE)]
+    [InlineData(-DefenseRules.DODGE_WINDOW,        DefenseResult.DODGE)]
+    [InlineData(DefenseRules.DODGE_WINDOW + 0.01,  DefenseResult.HIT)]
+    [InlineData(-1.0,                              DefenseResult.HIT)]
+    public void dodgeKeyIsJudgedByDistanceFromImpact(double press_offset, DefenseResult expected)
     {
-        Assert.Equal(expected, DefenseRules.judge(press_offset));
+        Assert.Equal(expected, DefenseRules.judgeDodge(press_offset));
+    }
+
+
+    [Theory]
+    [InlineData(0.0,                               DefenseResult.PARRY)]
+    [InlineData(DefenseRules.PARRY_WINDOW,         DefenseResult.PARRY)]
+    [InlineData(-DefenseRules.PARRY_WINDOW,        DefenseResult.PARRY)]
+    [InlineData(DefenseRules.PARRY_WINDOW + 0.01,  DefenseResult.HIT)]    // close is not enough: a missed parry is a hit
+    [InlineData(-DefenseRules.DODGE_WINDOW,        DefenseResult.HIT)]
+    public void parryKeyIsJudgedByDistanceFromImpact(double press_offset, DefenseResult expected)
+    {
+        Assert.Equal(expected, DefenseRules.judgeParry(press_offset));
+    }
+
+
+    [Fact]
+    public void parryKeysComeFromTheBottomRowAndAreNeverShared()
+    {
+        var rng = new Random(3);
+
+        for (int i = 0; i < 100; i++)
+        {
+            char first  = DefenseRules.rollParryKey(rng, []);
+            char second = DefenseRules.rollParryKey(rng, [first]);
+
+            Assert.Contains(first,  DefenseRules.PARRY_KEYS);
+            Assert.Contains(second, DefenseRules.PARRY_KEYS);
+            Assert.NotEqual(first, second);
+        }
     }
 
 
@@ -113,6 +141,57 @@ public class DefenseTests
 
         Assert.Equal(0, missingHp(battle));
         Assert.Equal(DefenseRules.PARRY_SP_GAIN + BattleState.SP_REGEN, battle.state.spirit_points);
+    }
+
+
+    [Fact]
+    public async Task parryHitsTheBossForTheDamageItWouldHaveDealt()
+    {
+        var battle = newBattle(new FixedDefense(DefenseResult.PARRY), new FixedBrain(new BossAttack("Flying Fists", 8, false)));
+        var boss   = battle.state.boss;
+
+        await battle.runBossTurn();
+
+        Assert.Equal(boss.max_hp - 8, boss.hp);
+    }
+
+
+    [Fact]
+    public async Task parryCounterIncludesTheStatDropsOnTheAttack()
+    {
+        var battle = newBattle(new FixedDefense(DefenseResult.PARRY), new FixedBrain(new BossAttack("Flying Fists", 12, false)));
+        var boss   = battle.state.boss;
+        battle.applyStatus(boss, StatusEffect.ATTACK_DROP);   // the boss would have hit for less
+
+        await battle.runBossTurn();
+
+        Assert.Equal(boss.max_hp - StatusRules.scale(12, -StatusRules.ATTACK_DROP_PERCENT), boss.hp);
+    }
+
+
+    [Fact]
+    public async Task parryCounterCanFinishTheBoss()
+    {
+        var battle = newBattle(new FixedDefense(DefenseResult.PARRY), new FixedBrain(new BossAttack("Flying Fists", 12, false)));
+        var boss   = battle.state.boss;
+        var coder  = battle.state.heroes[0];
+        battle.dealDamageToBoss(coder, new Ability.Offensive.Firewall(), boss.max_hp, Element.NONE);   // phase 2
+        battle.dealDamageToBoss(coder, new Ability.Offensive.Firewall(), boss.hp - 5,  Element.NONE);
+
+        await battle.runBossTurn();
+
+        Assert.Equal(BattleStatus.WON, battle.state.status);
+    }
+
+
+    [Fact]
+    public async Task dodgeDoesNotHurtTheBoss()
+    {
+        var battle = newBattle(new FixedDefense(DefenseResult.DODGE));
+
+        await battle.runBossTurn();
+
+        Assert.Equal(battle.state.boss.max_hp, battle.state.boss.hp);
     }
 
 

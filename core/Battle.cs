@@ -27,6 +27,7 @@ public class Battle
     public event Action<Combatant, StatusEffect, int>?  status_ticked;   // the damage the effect dealt at round end
     public event Action<Combatant, StatusEffect>?       status_ended;
     public event Action<Combatant, StatusEffect>?       turn_skipped;   // the effect that made the combatant lose its turn
+    public event Action<BossAttack>?                    boss_attacking;   // the attack the boss picked, before anyone defends
     public event Action<Combatant>?                     thermal_shocked;   // raised right before the boosted damage lands; the freeze and burn are already gone
 
     public bool is_hero_phase_over => state.heroes.All(it => it.has_acted || it.is_down);
@@ -87,6 +88,7 @@ public class Battle
         }
             
         var attack = boss_brain.pickAttack(state);
+        boss_attacking?.Invoke(attack);
         var targets = attack.hits_all
             ? state.heroes.Where(it => !it.is_down).ToList()
             : new List<Combatant.Hero> { pickRandomHero() };
@@ -100,7 +102,7 @@ public class Battle
 
 
     /**
-     *  Hit: the hero takes the attack. Dodge: nothing happens. Parry: nothing happens and the heroes counter.
+     *  Hit: the hero takes the attack. Dodge: nothing happens. Parry: +SP and the boss takes the attack's damage.
      */
     private void applyDefenseResult(Combatant.Hero target, BossAttack attack, DefenseResult result)
     {
@@ -110,14 +112,38 @@ public class Battle
         {
             case DefenseResult.HIT:
                 dealDamageToHero(target, attack.damage);
+
+                if (attack.debuff is { } debuff)
+                {
+                    tryApplyStatus(target, debuff, attack.debuff_chance);
+                }
                 break;
             case DefenseResult.DODGE:
                 break;
             case DefenseResult.PARRY:
                 gainSpiritPoints(DefenseRules.PARRY_SP_GAIN);
+                counterBoss(statModifiedDamage(state.boss, target, attack.damage));
                 break;
             default:
                 throw new UnreachableException();
+        }
+    }
+
+
+    /**
+     *  A parry turns the attack back on the boss: it takes exactly the damage the hero would have taken
+     *  (after attack and defense drops), with no weakness or other bonus on top.
+     */
+    private void counterBoss(int damage)
+    {
+        var boss = state.boss;
+
+        boss.takeDamage(damage);
+        damaged?.Invoke(boss, damage);
+
+        if (boss.is_down)
+        {
+            onBossDown(boss);
         }
     }
 

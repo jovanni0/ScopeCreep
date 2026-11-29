@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using ScopeCreep.Core.boss;
 using ScopeCreep.Core.defense;
 using ScopeCreep.Core.enums;
 using ScopeCreep.Core.model;
@@ -14,10 +15,13 @@ namespace ScopeCreep.Game.defense;
 
 
 /**
- *  The dodge & parry quick time event (Mario & Luigi style).
- *  The boss throws a projectile at a hero, and the player presses that hero's key as it lands:
- *  right on the impact parries, close to it dodges. Too early, too late, no press, or the other
- *  hero's key gets the targeted hero hit. Each hero's key is shown above them the whole fight.
+ *  The dodge & parry quick time event (Mario & Luigi style). The boss throws a projectile at a hero, and the
+ *  player answers as it lands, one of two ways:
+ *    - dodge: the hero's own key (F / J, shown above them the whole fight), close to the impact. Safe, no reward.
+ *    - parry: a random key from Z X C V B N M, shown in a ring that closes on the impact. Press it as the circles
+ *      meet: +SP and the projectile flies back into the boss for the damage it would have done.
+ *  The first press decides. Too early, too late, no press, the other hero's key, a wrong letter, or the parry
+ *  key off the beat: the hero gets hit.
  */
 public partial class DefenseLayer : Control, I_DefenseInput
 {
@@ -32,14 +36,21 @@ public partial class DefenseLayer : Control, I_DefenseInput
     private const float  SHAKE_ON_HIT    = 22f;
     private const float  SHAKE_ON_PARRY  = 7f;
     private const float  SHAKE_DECAY     = 70f;   // pixels per second
+    private const float  METEOR_HEIGHT   = 420f;  // how far above the hero the MEATeor Shower starts falling
 
     private static readonly Color projectile_color = new("#8b5a2b");
+    private static readonly Color fork_color       = new("#c8ccd4");
+    private static readonly Color dust_color       = new("#a08060");
     private static readonly Color dim_badge_color  = new(1, 1, 1, 0.45f);
     private static readonly Color hurt_color       = new(1, 0.25f, 0.25f);
     private static readonly Color white_hot        = new(3, 3, 3);
 
-    private readonly List<HeroSlot> slots  = [];
-    private readonly List<Qte>      active = [];
+    private readonly List<HeroSlot> slots    = [];
+    private readonly List<Qte>      active   = [];
+    private readonly Queue<int>     counters = new();   // parry damage waiting for its projectile to reach the boss
+
+    /** A parried projectile just hit the boss for this much. The scene drops the boss HP bar then. */
+    public event Action<int>? counter_landed;
 
     private Control   boss_sprite  = null!;
     private Control   shake_target = null!;
@@ -66,9 +77,12 @@ public partial class DefenseLayer : Control, I_DefenseInput
     /** One open quick time event: a projectile flying at one hero. */
     private sealed class Qte
     {
-        public required HeroSlot   slot;
-        public required BossAttack attack;
-        public required ulong      impact_usec;
+        public required HeroSlot    slot;
+        public required BossAttack  attack;
+        public required ulong       start_usec;
+        public required ulong       impact_usec;
+        public required char        parry_key;
+        public required ParryPrompt prompt;
 
         public DefenseResult? result;
     }
@@ -131,21 +145,36 @@ public partial class DefenseLayer : Control, I_DefenseInput
     {
         var    slot = slots.First(it => it.hero == target);
         double tell = DefenseRules.rollTell(Random.Shared);
+        char   key  = DefenseRules.rollParryKey(Random.Shared, active.Select(it => it.parry_key));
+
+        var prompt = new ParryPrompt { key = key };
+        AddChild(prompt);
+        var top_center = slot.sprite.GlobalPosition + new Vector2(slot.sprite.Size.X / 2, 0);
+        prompt.GlobalPosition = top_center - new Vector2(prompt.Size.X / 2, prompt.Size.Y / 2 + 110);   // above the dodge key badge
 
         var qte = new Qte
         {
             slot        = slot,
             attack      = attack,
+            start_usec  = Time.GetTicksUsec(),
             impact_usec = usecFromNow(tell + DefenseRules.FLIGHT_TIME),
+            parry_key   = key,
+            prompt      = prompt,
         };
         active.Add(qte);
         refreshHint();
 
+        bool is_shower = attack == BossAttacks.meateor_shower;
+
         windUp(tell);
+        if (is_shower)
+        {
+            tossMeatballs(tell);
+        }
         await wait(tell);
 
         qte.impact_usec = usecFromNow(DefenseRules.FLIGHT_TIME);   // measured from the actual throw
-        var projectile  = launchProjectile(slot);
+        var (projectile, direction) = is_shower ? launchMeteor(slot) : launchProjectile(slot);
         await wait(DefenseRules.FLIGHT_TIME);
 
         if (qte.result is null)
@@ -156,8 +185,13 @@ public partial class DefenseLayer : Control, I_DefenseInput
         active.Remove(qte);
         refreshHint();
 
+        if (qte.result is null)
+        {
+            prompt.dismiss();   // no answer at all
+        }
+
         var result = qte.result ?? DefenseResult.HIT;
-        playOutcome(slot, projectile, result);
+        playOutcome(slot, projectile, direction, result);
 
         return result;
     }
@@ -184,7 +218,19 @@ public partial class DefenseLayer : Control, I_DefenseInput
             if (slot.hero.is_down || !input_event.IsActionPressed(slot.action)) continue;
 
             GetViewport().SetInputAsHandled();
-            onKeyPressed(slot);
+            onDodgePressed(slot);
+            return;
+        }
+
+        if (input_event is InputEventKey { Pressed: true, Echo: false } key_event)
+        {
+            char letter = (char)(long)key_event.PhysicalKeycode;   // physical, so it is the QWERTY position on any layout
+
+            if (DefenseRules.PARRY_KEYS.Contains(letter))
+            {
+                GetViewport().SetInputAsHandled();
+                onParryPressed(letter);
+            }
         }
     }
 
@@ -206,23 +252,28 @@ public partial class DefenseLayer : Control, I_DefenseInput
             badge.GlobalPosition = top_center - new Vector2(badge.Size.X / 2, badge.Size.Y + 12);
         }
 
+        foreach (var qte in active.Where(it => it.result is null))
+        {
+            qte.prompt.track(qte.start_usec, qte.impact_usec);
+        }
+
         updateShake((float)delta);
     }
 
 
     /**
-     *  The first press for a hero locks in the result, so mashing doesn't work.
+     *  A hero's own key dodges. The first press for a hero locks in the result, so mashing doesn't work.
      *  Pressing the key of a hero that isn't under attack wastes the defense of the one that is.
      */
-    private void onKeyPressed(HeroSlot slot)
+    private void onDodgePressed(HeroSlot slot)
     {
         var own = active.FirstOrDefault(it => it.slot == slot && it.result is null);
 
         if (own is not null)
         {
-            double offset = ((long)Time.GetTicksUsec() - (long)own.impact_usec) / 1_000_000.0;
-            own.result = DefenseRules.judge(offset);
-            playPress(slot, own.result.Value);
+            own.result = DefenseRules.judgeDodge(secondsFromImpact(own));
+            own.prompt.dismiss();
+            jump(slot);
         }
         else if (active.All(it => it.slot != slot))
         {
@@ -230,11 +281,60 @@ public partial class DefenseLayer : Control, I_DefenseInput
             foreach (var qte in active.Where(it => it.result is null))
             {
                 qte.result = DefenseResult.HIT;
+                qte.prompt.fail();
             }
         }
 
         refreshHint();
     }
+
+
+    /**
+     *  A Z-M key goes for a parry. The right key on the beat parries; the right key off the beat, or a letter
+     *  nobody was asked for, is a miss and the hero takes the hit.
+     */
+    private void onParryPressed(char letter)
+    {
+        var waiting = active.Where(it => it.result is null).ToList();
+        if (waiting.Count == 0) return;
+
+        var asked = waiting.FirstOrDefault(it => it.parry_key == letter);
+        var missed = asked is null ? waiting : [];   // a wrong letter costs every open parry: no guessing
+
+        if (asked is not null)
+        {
+            asked.result = DefenseRules.judgeParry(secondsFromImpact(asked));
+
+            if (asked.result == DefenseResult.PARRY)
+            {
+                asked.prompt.succeed();
+                swing(asked.slot);
+            }
+            else
+            {
+                missed = [asked];
+            }
+        }
+
+        foreach (var qte in missed)
+        {
+            qte.result = DefenseResult.HIT;
+            qte.prompt.fail();
+            floatText(qte.slot, asked is null ? "WRONG KEY" : "MISSED", hurt_color.Lightened(0.4f), 22);
+        }
+
+        refreshHint();
+    }
+
+
+    private static double secondsFromImpact(Qte qte) => ((long)Time.GetTicksUsec() - (long)qte.impact_usec) / 1_000_000.0;
+
+
+    /**
+     *  Called by the scene when a parry's counter damage is dealt. It is shown when the bounced projectile
+     *  reaches the boss.
+     */
+    public void showCounter(int amount) => counters.Enqueue(amount);
 
 
     private void refreshHint()
@@ -244,10 +344,11 @@ public partial class DefenseLayer : Control, I_DefenseInput
         hint.Visible = waiting.Count > 0;
         if (waiting.Count == 0) return;
 
-        string keys    = string.Join(" + ", waiting.Select(it => $"[{it.slot.badge.Text}]"));
+        string dodge   = string.Join(" + ", waiting.Select(it => $"[{it.slot.badge.Text}]"));
+        string parry   = string.Join(" + ", waiting.Select(it => $"[{it.parry_key}]"));
         string targets = waiting.Count == 1 ? waiting[0].slot.hero.name : "everyone";
 
-        hint.Text = $"{waiting[0].attack.name} → {targets}!\nPress {keys} as it lands · perfect timing = PARRY";
+        hint.Text = $"{waiting[0].attack.name} → {targets}!\nDodge {dodge} · Parry {parry} as the ring closes";
     }
 
 
@@ -272,34 +373,145 @@ public partial class DefenseLayer : Control, I_DefenseInput
 
     /**
      *  The projectile speeds up as it flies, so it slams into the hero.
+     *  Returns it with the direction it travels, which the dodge animation continues along.
      */
-    private Panel launchProjectile(HeroSlot slot)
+    private (Panel projectile, Vector2 direction) launchProjectile(HeroSlot slot)
     {
-        var style = new StyleBoxFlat { BgColor = projectile_color };
-        style.SetCornerRadiusAll((int)(PROJECTILE_SIZE / 2));
+        var projectile = makeMeatball(PROJECTILE_SIZE, has_fork: false);
+        var from       = projectileSpot(boss_sprite);
+        var to         = projectileSpot(slot.sprite);
 
-        var projectile = new Panel
-        {
-            Size        = Vector2.One * PROJECTILE_SIZE,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        projectile.AddThemeStyleboxOverride("panel", style);
-        AddChild(projectile);
-
-        projectile.GlobalPosition = projectileSpot(boss_sprite);
+        projectile.GlobalPosition = from;
         projectile.CreateTween()
-                  .TweenProperty(projectile, "global_position", projectileSpot(slot.sprite), DefenseRules.FLIGHT_TIME)
+                  .TweenProperty(projectile, "global_position", to, DefenseRules.FLIGHT_TIME)
                   .SetTrans(Tween.TransitionType.Quad)
                   .SetEase(Tween.EaseType.In);
 
-        return projectile;
+        return (projectile, (to - from).Normalized());
+    }
+
+
+    /**
+     *  MEATeor Shower, part 1: during the wind-up the boss flings meatballs up out of sight.
+     */
+    private void tossMeatballs(double tell)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            var meatball = makeMeatball(PROJECTILE_SIZE * 0.6f, has_fork: false);
+            var start    = boss_sprite.GlobalPosition + new Vector2(boss_sprite.Size.X * (0.3f + 0.2f * i), 0);
+            meatball.GlobalPosition = start;
+
+            var fling = meatball.CreateTween();
+            fling.TweenInterval(tell * 0.15 * i);
+            fling.TweenProperty(meatball, "global_position", start + new Vector2((i - 1) * 40, -start.Y - 80), tell * 0.6)
+                 .SetTrans(Tween.TransitionType.Quad)
+                 .SetEase(Tween.EaseType.Out);
+            fling.TweenCallback(Callable.From(meatball.QueueFree));
+        }
+    }
+
+
+    /**
+     *  MEATeor Shower, part 2: they rain down on the hero. Two small ones land at the hero's feet first, beating out
+     *  a "1, 2..." so the player can count in, then the big forked one slams down on the hero. The big one keeps
+     *  the same flight time as every other attack, so the timing reads the same.
+     */
+    private (Panel projectile, Vector2 direction) launchMeteor(HeroSlot slot)
+    {
+        float size     = PROJECTILE_SIZE * 1.3f;
+        float toward   = Mathf.Sign(boss_sprite.GlobalPosition.X - slot.sprite.GlobalPosition.X);
+        var   center   = slot.sprite.GlobalPosition + slot.sprite.Size / 2;
+        var   land     = center - Vector2.One * size / 2;
+        var   start    = land + new Vector2(toward * 140, -METEOR_HEIGHT);
+
+        for (int i = 0; i < 2; i++)
+        {
+            float side    = i == 0 ? toward : -toward;
+            var   small   = makeMeatball(PROJECTILE_SIZE * 0.65f, has_fork: false);
+            var   spot    = center + new Vector2(side * slot.sprite.Size.X * 0.32f, slot.sprite.Size.Y * 0.42f) - small.Size / 2;   // at the hero's own feet, so it never reads as hitting the hero next to it
+            double flight = DefenseRules.FLIGHT_TIME * (0.45 + 0.25 * i);
+
+            small.GlobalPosition = spot + new Vector2(toward * 140, -METEOR_HEIGHT);
+            var fall = small.CreateTween();
+            fall.TweenProperty(small, "global_position", spot, flight).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+            fall.TweenCallback(Callable.From(() =>
+            {
+                dust(small.GlobalPosition + small.Size / 2);
+                small.QueueFree();
+            }));
+        }
+
+        var meteor = makeMeatball(size, has_fork: true);
+        meteor.GlobalPosition = start;
+        meteor.PivotOffset    = meteor.Size / 2;
+
+        var drop = meteor.CreateTween().SetParallel();
+        drop.TweenProperty(meteor, "global_position", land, DefenseRules.FLIGHT_TIME).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+        drop.TweenProperty(meteor, "rotation", -toward * 2.5f, DefenseRules.FLIGHT_TIME);   // tumbling as it falls
+
+        return (meteor, (land - start).Normalized());
+    }
+
+
+    /** A brown ball; with a fork stuck in it for the MEATeor Shower. Placeholder until the art lands. */
+    private Panel makeMeatball(float size, bool has_fork)
+    {
+        var style = new StyleBoxFlat { BgColor = projectile_color };
+        style.SetCornerRadiusAll((int)(size / 2));
+
+        var meatball = new Panel
+        {
+            Size        = Vector2.One * size,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        meatball.AddThemeStyleboxOverride("panel", style);
+        AddChild(meatball);
+
+        if (has_fork)
+        {
+            var handle = new ColorRect { Color = fork_color, Size = new Vector2(3, size * 0.9f), MouseFilter = MouseFilterEnum.Ignore };
+            var tines  = new ColorRect { Color = fork_color, Size = new Vector2(size * 0.4f, 3), MouseFilter = MouseFilterEnum.Ignore };
+            handle.Position = new Vector2(size / 2 - 1.5f, -size * 0.75f);
+            tines.Position  = new Vector2(size * 0.3f, -size * 0.75f);
+            meatball.AddChild(handle);
+            meatball.AddChild(tines);
+        }
+
+        return meatball;
+    }
+
+
+    /** A small puff where a meatball hits the ground. */
+    private void dust(Vector2 global_position)
+    {
+        var puff = new CpuParticles2D
+        {
+            Emitting           = false,
+            OneShot            = true,
+            Explosiveness      = 1,
+            Amount             = 10,
+            Lifetime           = 0.4,
+            Direction          = Vector2.Up,
+            Spread             = 80,
+            Gravity            = new Vector2(0, 200),
+            InitialVelocityMin = 40,
+            InitialVelocityMax = 110,
+            ScaleAmountMin     = 3,
+            ScaleAmountMax     = 5,
+            Color              = dust_color,
+        };
+        AddChild(puff);
+        puff.GlobalPosition = global_position;
+        puff.Finished      += puff.QueueFree;
+        puff.Emitting       = true;
     }
 
 
     /**
      *  What the projectile does once the window closes.
      */
-    private void playOutcome(HeroSlot slot, Panel projectile, DefenseResult result)
+    private void playOutcome(HeroSlot slot, Panel projectile, Vector2 direction, DefenseResult result)
     {
         switch (result)
         {
@@ -310,8 +522,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
             }
             case DefenseResult.DODGE:
             {
-                var direction = (projectile.GlobalPosition - projectileSpot(boss_sprite)).Normalized();
-                var flyby     = projectile.CreateTween().SetParallel();
+                var flyby = projectile.CreateTween().SetParallel();
                 flyby.TweenProperty(projectile, "global_position", projectile.GlobalPosition + direction * 160, 0.3);
                 flyby.TweenProperty(projectile, "modulate:a", 0.0, 0.3);
                 flyby.Chain().TweenCallback(Callable.From(projectile.QueueFree));
@@ -329,28 +540,18 @@ public partial class DefenseLayer : Control, I_DefenseInput
                     flash(boss_sprite);
                     shake(SHAKE_ON_PARRY);
                     projectile.QueueFree();
+
+                    if (counters.TryDequeue(out int amount))
+                    {
+                        floatText(boss_sprite, $"-{amount}", Colors.Gold, 44);
+                        counter_landed?.Invoke(amount);
+                    }
                 }));
                 floatText(slot, $"PARRY! +{DefenseRules.PARRY_SP_GAIN} SP", Colors.Gold);
                 break;
             }
             default:
                 throw new UnreachableException();
-        }
-    }
-
-
-    /**
-     *  What the hero does the moment the key is pressed: swing on a parry, jump otherwise.
-     */
-    private void playPress(HeroSlot slot, DefenseResult result)
-    {
-        if (result == DefenseResult.PARRY)
-        {
-            swing(slot);
-        }
-        else
-        {
-            jump(slot);
         }
     }
 
@@ -477,7 +678,11 @@ public partial class DefenseLayer : Control, I_DefenseInput
     }
 
 
-    private void floatText(HeroSlot slot, string text, Color color, int font_size = 28)
+    private void floatText(HeroSlot slot, string text, Color color, int font_size = 28) =>
+        floatText(slot.sprite, text, color, font_size);
+
+
+    private void floatText(Control target, string text, Color color, int font_size = 28)
     {
         var label = new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore };
         addOutline(label, font_size);
@@ -485,7 +690,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
         AddChild(label);
 
         var size   = label.GetCombinedMinimumSize();
-        var center = slot.sprite.GlobalPosition + slot.sprite.Size / 2;
+        var center = target.GlobalPosition + target.Size / 2;
         label.GlobalPosition = center - size / 2;
         label.PivotOffset    = size / 2;
         label.Scale          = Vector2.One * 1.6f;
