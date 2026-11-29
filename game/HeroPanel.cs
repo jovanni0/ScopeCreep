@@ -2,6 +2,7 @@ using System;
 using Godot;
 using ScopeCreep.Core;
 using ScopeCreep.Core.model;
+using ScopeCreep.Game.status;
 
 namespace ScopeCreep.Game;
 
@@ -20,10 +21,13 @@ public partial class HeroPanel : PanelContainer
 	public Action<Combatant.Hero, Ability>? ability_pressed;
 	public Action<Combatant.Hero>?          target_pressed;
 
+	private readonly StatusBadges status_badges = new();
+
 
 	public override void _Ready()
 	{
 		target_button.Pressed += () => target_pressed?.Invoke(hero);
+		hp_label.AddSibling(status_badges);
 	}
 
 
@@ -39,6 +43,7 @@ public partial class HeroPanel : PanelContainer
 	{
 		hp_bar.Value = hero.hp;
 		hp_label.Text = $"HP {hero.hp}/{hero.max_hp}";
+		status_badges.refresh(hero);
 
 		target_button.Visible = is_targeting && !hero.is_down;
 
@@ -63,5 +68,15 @@ public partial class HeroPanel : PanelContainer
 			
 			abilities_container.AddChild(button);
 		}
+	}
+
+
+	/**
+	 *  Tint the HP bar and let it fade back, so damage that doesn't come from a hit (like a burn) still reads.
+	 */
+	public void flashHp(Color color)
+	{
+		hp_bar.Modulate = color;
+		hp_bar.CreateTween().TweenProperty(hp_bar, "modulate", Colors.White, 0.5);
 	}
 }

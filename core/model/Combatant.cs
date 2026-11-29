@@ -13,6 +13,11 @@ public abstract class Combatant
 
     public bool is_down => hp <= 0;
 
+    /** Active status effects and how many rounds each one has left. */
+    public IReadOnlyDictionary<StatusEffect, int> statuses => status_rounds;
+
+    private readonly Dictionary<StatusEffect, int> status_rounds = new();
+
 
     private Combatant(string name, int max_hp)
     {
@@ -24,7 +29,30 @@ public abstract class Combatant
     internal void takeDamage(int amount) => hp = Math.Max(0, hp - amount);
     internal void heal(int amount)       => hp = Math.Min(hp + amount, max_hp);
     private void restoreFullHp()         => hp = max_hp;
-    
+
+    public bool hasStatus(StatusEffect effect) => status_rounds.ContainsKey(effect);
+
+    /** Reapplying an effect refreshes its duration, it never stacks. */
+    internal void applyStatus(StatusEffect effect, int rounds) => status_rounds[effect] = rounds;
+
+
+    /**
+     *  Count one round off the effect. Returns true when the effect ran out and was removed.
+     */
+    internal bool tickStatus(StatusEffect effect)
+    {
+        int rounds_left = status_rounds[effect] - 1;
+
+        if (rounds_left > 0)
+        {
+            status_rounds[effect] = rounds_left;
+            return false;
+        }
+
+        status_rounds.Remove(effect);
+        return true;
+    }
+
     
     public sealed class Boss() : Combatant("The Ramen Bowl", 60)
     {

@@ -3,6 +3,7 @@ using ScopeCreep.Core.defense;
 using ScopeCreep.Core.enums;
 using ScopeCreep.Core.model;
 using ScopeCreep.Core.seams;
+using ScopeCreep.Core.status;
 
 namespace ScopeCreep.Core;
 
@@ -15,12 +16,18 @@ public class Battle
     public I_HitResolver  hit_resolver  = new AlwaysHit();
     public I_BossBrain    boss_brain    = new StubBrain();
     public I_DefenseInput defense_input = new NoDefense();
+    public Random         rng           = Random.Shared;
 
     public event Action<Combatant, int>?                damaged;
     public event Action<Combatant>?                     missed;
     public event Action<BossPhase>?                     phase_changed;
     public event Action?                                state_changed;
     public event Action<Combatant.Hero, DefenseResult>? defended;
+    public event Action<Combatant, StatusEffect>?       status_applied;
+    public event Action<Combatant, StatusEffect, int>?  status_ticked;   // the damage the effect dealt at round end
+    public event Action<Combatant, StatusEffect>?       status_ended;
+    public event Action<Combatant, StatusEffect>?       turn_skipped;   // the effect that made the combatant lose its turn
+    public event Action<Combatant>?                     thermal_shocked;   // raised right before the boosted damage lands
 
     public bool is_hero_phase_over => state.heroes.All(it => it.has_acted || it.is_down);
     
@@ -71,6 +78,13 @@ public class Battle
     public async Task runBossTurn()
     {
         if (state.status != BattleStatus.IN_PROGRESS) return;
+
+        tickFreeze(state.boss);
+        if (state.boss.hasStatus(StatusEffect.FREEZE))
+        {
+            endRound();   // frozen: no attack, but the round still ends (burns tick, SP regenerates)
+            return;
+        }
             
         var attack = boss_brain.pickAttack(state);
         var targets = attack.hits_all
@@ -115,20 +129,20 @@ public class Battle
     }
 
 
-    public void dealDamageToBoss(Combatant.Hero attacker, Ability.Offensive ability, int damage, Element damage_type)
+    /**
+     *  Returns false when the attack missed.
+     */
+    public bool dealDamageToBoss(Combatant.Hero attacker, Ability.Offensive ability, int damage, Element damage_type)
     {
         var boss = state.boss;
             
         if (!hit_resolver.hits(ability, attacker, boss))
         {
             missed?.Invoke(boss);
-            return;
+            return false;
         }
 
-        if (damage_type == boss.weakness)
-        {
-            damage *= 2;
-        }
+        damage = elementalDamage(boss, damage, damage_type);
 
         boss.takeDamage(damage);
         damaged?.Invoke(boss, damage);
@@ -137,6 +151,32 @@ public class Battle
         {
             onBossDown(boss);
         }
+
+        return true;
+    }
+
+
+    /**
+     *  Roll the chance, and apply the effect if it lands.
+     */
+    public void tryApplyStatus(Combatant target, StatusEffect effect, double chance)
+    {
+        if (rng.NextDouble() < chance)
+        {
+            applyStatus(target, effect);
+        }
+    }
+
+
+    /**
+     *  Put the effect on the target, or refresh its duration if it already has it.
+     */
+    public void applyStatus(Combatant target, StatusEffect effect)
+    {
+        if (target.is_down) return;
+
+        target.applyStatus(effect, StatusRules.duration(effect));
+        status_applied?.Invoke(target, effect);
     }
     
     
@@ -196,17 +236,17 @@ public class Battle
 
     private void endRound()
     {
-        bool are_heroes_down = state.heroes.All(it => it.is_down);
-
-        if (are_heroes_down)
-        {
-            state.status = BattleStatus.LOST;
-        }
+        // the boss attack resolves first, so a wipe loses even if a burn would have finished the boss
+        checkHeroesLost();
+        tickStatuses();
+        checkHeroesLost();
 
         foreach (Combatant.Hero hero in state.heroes)
         {
             hero.has_acted = false;
         }
+
+        startHeroTurns();
 
         state.round++;
         gainSpiritPoints(BattleState.SP_REGEN);
@@ -214,11 +254,142 @@ public class Battle
     }
 
 
+    private void checkHeroesLost()
+    {
+        if (state.status != BattleStatus.IN_PROGRESS) return;
+
+        if (state.heroes.All(it => it.is_down))
+        {
+            state.status = BattleStatus.LOST;
+        }
+    }
+
+
+    /**
+     *  A frozen hero starts the new round having already acted, so it skips it.
+     */
+    private void startHeroTurns()
+    {
+        if (state.status != BattleStatus.IN_PROGRESS) return;
+
+        foreach (var hero in state.heroes.Where(it => !it.is_down))
+        {
+            tickFreeze(hero);
+
+            if (hero.hasStatus(StatusEffect.FREEZE))
+            {
+                hero.has_acted = true;
+            }
+        }
+    }
+
+
+    /**
+     *  Called when the combatant's turn comes. If it's still frozen after this, it skips the turn;
+     *  if the freeze ran out, it thawed and acts.
+     */
+    private void tickFreeze(Combatant who)
+    {
+        if (!who.hasStatus(StatusEffect.FREEZE)) return;
+
+        if (who.tickStatus(StatusEffect.FREEZE))
+        {
+            status_ended?.Invoke(who, StatusEffect.FREEZE);
+        }
+        else
+        {
+            turn_skipped?.Invoke(who, StatusEffect.FREEZE);
+        }
+    }
+
+
+    /**
+     *  Every round end effect acts once, then loses a round.
+     */
+    private void tickStatuses()
+    {
+        var combatants = state.heroes.Cast<Combatant>().Append(state.boss);
+
+        foreach (var combatant in combatants)
+        {
+            foreach (var effect in combatant.statuses.Keys.Where(StatusRules.isTickedAtRoundEnd).ToList())
+            {
+                if (state.status != BattleStatus.IN_PROGRESS) return;
+                if (combatant.is_down) break;
+
+                applyStatusTick(combatant, effect);
+
+                if (combatant.tickStatus(effect))
+                {
+                    status_ended?.Invoke(combatant, effect);
+                }
+            }
+        }
+    }
+
+
+    private void applyStatusTick(Combatant target, StatusEffect effect)
+    {
+        switch (effect)
+        {
+            case StatusEffect.BURN:
+                dealBurnDamage(target);
+                break;
+            default:
+                throw new UnreachableException();
+        }
+    }
+
+
+    /**
+     *  Burn is fire damage: the boss takes double while weak to fire, and a frozen target takes Thermal Shock.
+     */
+    private void dealBurnDamage(Combatant target)
+    {
+        int damage = elementalDamage(target, StatusRules.BURN_DAMAGE, Element.FIRE);
+
+        target.takeDamage(damage);
+        status_ticked?.Invoke(target, StatusEffect.BURN, damage);
+
+        if (target is Combatant.Boss { is_down: true } boss)
+        {
+            onBossDown(boss);
+        }
+    }
+
+
+    /**
+     *  Fire damage on a frozen target: the freeze makes it weak to fire.
+     */
+    public static bool isThermalShock(Combatant target, Element element) =>
+        element == Element.FIRE && target.hasStatus(StatusEffect.FREEZE);
+
+
+    /**
+     *  Apply the boss's elemental weakness, then Thermal Shock on top of it.
+     */
+    private int elementalDamage(Combatant target, int damage, Element element)
+    {
+        if (target is Combatant.Boss boss && element == boss.weakness)
+        {
+            damage *= 2;
+        }
+
+        if (isThermalShock(target, element))
+        {
+            damage += damage * StatusRules.THERMAL_SHOCK_BONUS_PERCENT / 100;
+            thermal_shocked?.Invoke(target);
+        }
+
+        return damage;
+    }
+
+
     private Combatant.Hero pickRandomHero()
     {
         return state.heroes
             .Where(it => !it.is_down)
-            .OrderBy(_ => Random.Shared.Next())
+            .OrderBy(_ => rng.Next())
             .First();
     }
 }

@@ -1,4 +1,5 @@
 using ScopeCreep.Core.enums;
+using ScopeCreep.Core.status;
 
 namespace ScopeCreep.Core.model;
 
@@ -29,27 +30,35 @@ public abstract record Ability
 
 
         /**
-         *  Fire attack damage to the boss.
-         *  TODO: implement burn chance.
+         *  Fire attack damage to the boss, with a chance to set it on fire when it hits.
          */
         public sealed record Firewall() : Offensive("Firewall", 2)
         {
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                battle.dealDamageToBoss(user, this, 10, Element.FIRE);
+                bool is_hit = battle.dealDamageToBoss(user, this, 10, Element.FIRE);
+
+                if (is_hit)
+                {
+                    battle.tryApplyStatus(target, StatusEffect.BURN, StatusRules.BURN_CHANCE);
+                }
             }
         }
 
 
         /**
-         *  Ice attack damage to the boss.
-         *  TODO: implement freeze chance.
+         *  Ice attack damage to the boss, with a chance to freeze it when it hits.
          */
         public sealed record FreezeFrame() : Offensive("Freeze Frame", 2)
         {
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                battle.dealDamageToBoss(user, this, 10, Element.ICE);
+                bool is_hit = battle.dealDamageToBoss(user, this, 10, Element.ICE);
+
+                if (is_hit)
+                {
+                    battle.tryApplyStatus(target, StatusEffect.FREEZE, StatusRules.FREEZE_CHANCE);
+                }
             }
         }
 
