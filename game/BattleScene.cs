@@ -77,7 +77,7 @@ public partial class BattleScene : Control
 		battle.damaged        += onDamaged;
 		battle.missed         += who => writeLog($"Missed {who.name}!");
 		battle.phase_changed  += phase => writeLog($"The Ramen Bowl enters {phase}!");
-		battle.defended       += (hero, result) => writeLog(describeDefense(hero, result));
+		battle.defended       += onDefended;
 		battle.status_applied += (who, effect) => writeLog(StatusLook.appliedLog(who.name, effect), StatusLook.textColor(effect));
 		battle.status_ticked  += (who, effect, damage) => writeLog($"{who.name} burns for {damage}", StatusLook.textColor(effect));
 		battle.status_ended   += (who, effect) => writeLog(StatusLook.endedLog(who.name, effect), StatusLook.faded_color);
@@ -286,6 +286,19 @@ public partial class BattleScene : Control
 	}
 
 
+	private void onDefended(Combatant.Hero hero, DefenseResult result)
+	{
+		writeLog(describeDefense(hero, result));
+
+		if (result == DefenseResult.PARRY)
+		{
+			// a parry always fills the pool; show it now rather than when the boss turn ends
+			sp_bar.Value  = BattleState.SP_CAP;
+			sp_label.Text = $"Spirit Points {BattleState.SP_CAP}/{BattleState.SP_CAP}";
+		}
+	}
+
+
 	/**
 	 *  The parried projectile reached the boss. Only the counter comes off the bar here: the battle state may
 	 *  already include round end damage that hasn't been shown yet.
@@ -301,7 +314,7 @@ public partial class BattleScene : Control
 	{
 		DefenseResult.HIT   => $"{hero.name} gets hit",
 		DefenseResult.DODGE => $"{hero.name} dodges!",
-		DefenseResult.PARRY => $"{hero.name} parries and counters! +{DefenseRules.PARRY_SP_GAIN} SP",
+		DefenseResult.PARRY => $"{hero.name} parries and counters! SP full",
 		_ => throw new UnreachableException()
 	};
 

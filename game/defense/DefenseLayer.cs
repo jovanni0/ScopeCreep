@@ -79,8 +79,8 @@ public partial class DefenseLayer : Control, I_DefenseInput
     {
         public required HeroSlot    slot;
         public required BossAttack  attack;
-        public required ulong       start_usec;
         public required ulong       impact_usec;
+        public          ulong       throw_usec;   // 0 during the wind-up
         public required char        parry_key;
         public required ParryPrompt prompt;
 
@@ -149,14 +149,12 @@ public partial class DefenseLayer : Control, I_DefenseInput
 
         var prompt = new ParryPrompt { key = key };
         AddChild(prompt);
-        var top_center = slot.sprite.GlobalPosition + new Vector2(slot.sprite.Size.X / 2, 0);
-        prompt.GlobalPosition = top_center - new Vector2(prompt.Size.X / 2, prompt.Size.Y / 2 + 110);   // above the dodge key badge
+        prompt.GlobalPosition = slot.sprite.GlobalPosition + slot.sprite.Size / 2 - prompt.Size / 2;   // where the attack lands
 
         var qte = new Qte
         {
             slot        = slot,
             attack      = attack,
-            start_usec  = Time.GetTicksUsec(),
             impact_usec = usecFromNow(tell + DefenseRules.FLIGHT_TIME),
             parry_key   = key,
             prompt      = prompt,
@@ -173,6 +171,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
         }
         await wait(tell);
 
+        qte.throw_usec  = Time.GetTicksUsec();
         qte.impact_usec = usecFromNow(DefenseRules.FLIGHT_TIME);   // measured from the actual throw
         var (projectile, direction) = is_shower ? launchMeteor(slot) : launchProjectile(slot);
         await wait(DefenseRules.FLIGHT_TIME);
@@ -254,7 +253,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
 
         foreach (var qte in active.Where(it => it.result is null))
         {
-            qte.prompt.track(qte.start_usec, qte.impact_usec);
+            qte.prompt.track(qte.throw_usec, qte.impact_usec);
         }
 
         updateShake((float)delta);
@@ -348,7 +347,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
         string parry   = string.Join(" + ", waiting.Select(it => $"[{it.parry_key}]"));
         string targets = waiting.Count == 1 ? waiting[0].slot.hero.name : "everyone";
 
-        hint.Text = $"{waiting[0].attack.name} → {targets}!\nDodge {dodge} · Parry {parry} as the ring closes";
+        hint.Text = $"{waiting[0].attack.name} → {targets}!\nDodge {dodge} · Parry {parry} when the ring meets the circle";
     }
 
 
@@ -547,7 +546,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
                         counter_landed?.Invoke(amount);
                     }
                 }));
-                floatText(slot, $"PARRY! +{DefenseRules.PARRY_SP_GAIN} SP", Colors.Gold);
+                floatText(slot, "PARRY! SP FULL", Colors.Gold);
                 break;
             }
             default:

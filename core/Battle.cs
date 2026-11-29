@@ -102,7 +102,7 @@ public class Battle
 
 
     /**
-     *  Hit: the hero takes the attack. Dodge: nothing happens. Parry: +SP and the boss takes the attack's damage.
+     *  Hit: the hero takes the attack. Dodge: nothing happens. Parry: full SP and the boss takes the attack's damage.
      */
     private void applyDefenseResult(Combatant.Hero target, BossAttack attack, DefenseResult result)
     {
@@ -121,7 +121,7 @@ public class Battle
             case DefenseResult.DODGE:
                 break;
             case DefenseResult.PARRY:
-                gainSpiritPoints(DefenseRules.PARRY_SP_GAIN);
+                gainSpiritPoints(BattleState.SP_CAP);   // a parry fills the whole pool
                 counterBoss(statModifiedDamage(state.boss, target, attack.damage));
                 break;
             default:

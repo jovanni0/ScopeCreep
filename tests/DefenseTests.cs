@@ -130,17 +130,25 @@ public class DefenseTests
 
 
     [Fact]
-    public async Task parryTakesNoDamageAndGainsSpiritPoints()
+    public async Task parryTakesNoDamageAndFillsTheSpiritPoints()
     {
         var battle   = newBattle(new FixedDefense(DefenseResult.PARRY));
         var coder    = battle.state.heroes[0];
         var designer = battle.state.heroes[1];
         battle.useSupportAbility(coder, new Ability.Support.Hotfix(), designer);   // 3 - 3 = 0
+        battle.useSelfAbility(designer, new Ability.Self.CoffeeBreak());          // 0 + 2 = 2
+        int sp_before_parry = 0;
+        battle.defended += (_, __) => sp_before_parry = battle.state.spirit_points;
+        battle.damaged  += (who, _) =>
+        {
+            if (who == battle.state.boss) Assert.Equal(BattleState.SP_CAP, battle.state.spirit_points);   // full right after the parry, before the regen
+        };
 
-        await battle.runBossTurn();                                                // 0 + 1 (parry) + 3 (regen) = 4
+        await battle.runBossTurn();
 
+        Assert.Equal(2, sp_before_parry);
         Assert.Equal(0, missingHp(battle));
-        Assert.Equal(DefenseRules.PARRY_SP_GAIN + BattleState.SP_REGEN, battle.state.spirit_points);
+        Assert.Equal(BattleState.SP_CAP, battle.state.spirit_points);
     }
 
 

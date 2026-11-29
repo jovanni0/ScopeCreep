@@ -55,8 +55,11 @@ public abstract class Combatant
     }
 
     
-    public sealed class Boss() : Combatant("The Ramen Bowl", 60)
+    public sealed class Boss() : Combatant("The Ramen Bowl", MAX_HP)
     {
+        /** HP per phase. Tuned so a phase lasts about 5 rounds at ~30 hero damage a round. */
+        public const int MAX_HP = 150;
+
         public BossPhase phase { get; private set; } = BossPhase.PHASE_1;
         
         public bool can_advance_phase => phase == BossPhase.PHASE_1;
