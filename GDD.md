@@ -6,7 +6,7 @@ A small team of devs try to build a game. What started as a simple idea quickly 
 
 The characters (heroes) are the devs, each with their unique skill set. The boss they battle is the bloated game personified as the Ramen Bowl, the perfect game that has become a monster. It started as a simple broth and is now buried in features nobody asked for / wants, including meatballs, which don't even belong in ramen.
 
-The player controls 2 heroes: the Coder and the Designer. Each hero has their own dodge/parry button.
+The player controls 2 heroes: the Coder and the Designer. Each hero has their own dodge key (F for the Coder, J for the Designer); parrying uses a random key shown during the attack.
 
 ## Theme
 
@@ -14,7 +14,9 @@ The player controls 2 heroes: the Coder and the Designer. Each hero has their ow
 
 ## Turn Structure
 
-A round is both heroes acting (in any order), then the boss acting. Debuff durations count in rounds. Abilities have no cooldowns, they are balanced only by their SP cost.
+A round is both heroes acting (in any order), then the boss acting, then the round ends (burns deal their damage, durations tick down). Debuff durations count in rounds, except freeze, which counts the frozen character's own turns. Abilities have no cooldowns, they are balanced only by their SP cost.
+
+A frozen hero skips its turn; if every hero still standing is frozen, the boss acts again right away.
 
 During each boss attack, the heroes can dodge or parry (see Dodge & Parry).
 
@@ -24,38 +26,44 @@ A hero at 0 HP is down and can't act (no revive for now). The heroes lose when b
 
 The same debuffs apply to heroes and to the boss. Reapplying a debuff refreshes its duration, it does not stack.
 
-| Debuff       | Duration                     | Effect                                                                                 |
-| ------------ | ---------------------------- | -------------------------------------------------------------------------------------- |
-| Defense drop | 4 rounds                     | damage taken by the character is increased (15–30%)                                    |
-| Attack drop  | 4 rounds                     | damage dealt by the character is decreased (15–30%)                                    |
-| Burn         | 3 rounds, damage at round end | fire type damage over time                                                             |
-| Freeze       | 1 round                      | the frozen character skips its next turn and is weak to fire damage (Thermal Shock)    |
+| Debuff       | Duration                          | Effect                                                                                      |
+| ------------ | --------------------------------- | ------------------------------------------------------------------------------------------- |
+| Defense drop | 4 rounds                          | the character takes 25% more damage (burns included)                                        |
+| Attack drop  | 4 rounds                          | the character deals 25% less damage                                                         |
+| Burn         | 3 rounds, damage at round end     | 3 fire damage at the end of each round (x2 while weak to fire)                              |
+| Freeze       | its next turn, thaws on the one after | the frozen character skips its next turn, stays frozen until its following turn, then thaws |
 
-**Thermal Shock**: fire damage on a frozen character deals bonus damage. it works both in the round the freeze was applied and in the next round, while the character is still frozen.
+Freeze on the boss: frozen during the heroes' turn in round 1, it skips its round 1 attack, is still frozen during the heroes' turn in round 2, and thaws and attacks normally in round 2.
 
-Example: the Designer freezes the boss, the Coder uses Firewall in the same round (Thermal Shock), the boss skips its turn, and next round the heroes can use fire on it again while it is still frozen (Thermal Shock again).
+**Thermal Shock**: fire damage (Firewall or a burn) on a frozen character deals +50% damage, on top of the fire weakness. Fire and ice cancel out: the shock removes both the freeze and the burn from the character (defense and attack drops stay). A Firewall that causes a Thermal Shock doesn't apply a new burn.
+
+Example: the Designer freezes the boss, the Coder uses Firewall in the same round: Thermal Shock for +50%, but the boss is thawed and attacks this round. The heroes trade the skipped turn for a big hit. A burning boss that gets frozen takes the shock from its burn at the end of the round, then neither effect is left.
 
 ## Heroes
 
+Both heroes have 40 HP.
+
 **The Coder** (support + fire damage):
-  - *Git Revert*: cleans up debuffs.
-  - *Hotfix*:     heal.
-  - *Firewall*:   fire damage + burn (15%).
+  - *Git Revert*: removes every debuff from one ally (burn, freeze, defense and attack drops). A frozen ally thaws in time to act this round.
+  - *Hotfix*:     heals an ally for 15 HP.
+  - *Firewall*:   10 fire damage + burn (20%).
 
 **The Designer** (ice damage + burst + debuffs):
-  - *FreezeFrame*:    ice damage + freeze (25%).
-  - *Pixel Perfect*:  big damage, but higher chance of the boss dodging it (35%).
-  - *Negative Space*: defense drop and attack drop on the boss.
+  - *FreezeFrame*:    10 ice damage + freeze (20%).
+  - *Pixel Perfect*:  20 damage, but higher chance of the boss dodging it (35%).
+  - *Negative Space*: defense drop and attack drop on the boss (4 rounds).
 
 Both heroes have *Coffee Break*: skip their turn and gain +2SP.
 
+Hovering an ability button or a status badge shows a short popup with what it does, using the current numbers.
+
 ## Boss
 
-**The Ramen Bowl** has 2 phases. When phase 1 reaches 0 HP, the boss heals to full and switches to phase 2.
+**The Ramen Bowl** has 2 phases of 150 HP each. When phase 1 reaches 0 HP, the boss heals to full and switches to phase 2.
 
 **Phase 1** (weak to ice, x2 damage):
-  - *MEATeor Shower* (Cloudy with a Chance of Meatballs): throws meatballs with forks. a hero that is hit has a chance of defense drop (TBD, ~40%).
-  - *Flying Fists*: damage to one hero.
+  - *MEATeor Shower* (Cloudy with a Chance of Meatballs): meatballs on forks rain down on one hero: 9 damage, and a hero that is hit has a 40% chance of defense drop. Two small meatballs land at the hero's feet first, counting the player in to the big one.
+  - *Flying Fists*: 12 damage to one hero.
 
 **Phase 2** (weak to fire, x2 damage):
   - *Scalding Broth*: splash damage on both heroes + burn (15%).
@@ -63,16 +71,16 @@ Both heroes have *Coffee Break*: skip their turn and gain +2SP.
 
 Weaknesses stack with Thermal Shock (ex: in phase 2, Thermal Shock on a frozen boss = fire weakness + Thermal Shock bonus).
 
-The boss picks one of its current phase's attacks each turn.
+The boss picks one of its current phase's attacks at random each turn. Until Scalding Broth and MEATeor Hammer are in, phase 2 uses Flying Fists.
 
 ## Dodge & Parry
 
-During a boss attack each hero has a timing window to press their button:
-  - pressed in the window = **dodge**: no damage and no debuff from the attack.
-  - pressed at the perfect moment (tighter window) = **parry**: no damage, no debuff, plus a small counter (TBD: small damage or +1SP).
-  - not pressed / missed = the hero takes the hit.
+The boss winds up for a random time (0.3–0.8s) so the timing can't be memorized, then the attack flies for 0.7s. Each targeted hero can answer it one of two ways:
+  - **dodge**: the hero's own key (F / J), pressed within 0.25s of the impact (about 7 times more forgiving than the parry). No damage and no debuff, no reward. The key is shown above the hero under "DODGE"; when the hero is targeted, its red outline drains from the throw, and when it runs out the dodge window is open and the key turns green.
+  - **parry**: a random key from the bottom row (Z X C V B N M), shown on the spot where the attack will land. During the wind-up a big ring waits around the key; when the boss throws, the ring starts closing, always at the same speed, and meets the key's circle on the impact. The key lights up gold for the parry window: pressed within 0.035s of the impact, no damage, no debuff, the SP pool fills up completely, and the attack flies back into the boss for the exact damage it would have dealt (after attack and defense drops).
+  - not pressed, too early / late, the other hero's key, a wrong letter, or the parry key off the beat = the hero takes the hit. Going for the parry is a gamble.
 
-Attacks that hit both heroes (Scalding Broth, MEATeor Hammer) need both buttons timed.
+The first press decides, so mashing doesn't work. Heroes targeted by the same attack never get the same parry key. Attacks that hit both heroes (Scalding Broth, MEATeor Hammer) need both heroes answered.
 
 Boss damage should be tuned assuming the player misses about half the time.
 
@@ -80,7 +88,7 @@ Boss damage should be tuned assuming the player misses about half the time.
 
 The heroes have a shared pool of **Spirit Points**. each ability costs a certain amount of points, and the player needs to be careful not to empty the pool (reach Burnout). if there are no points in the pool the only ability available is Coffee Break.
 
-The pool starts at 3SP and caps at 6SP. at the start of each round the pool regains +3SP. Coffee Break's +2SP is extra, on top of the regen.
+The pool starts at 3SP and caps at 6SP. at the start of each round the pool regains +3SP. Coffee Break's +2SP is extra, on top of the regen, and a parry fills the pool completely.
 
 | Ability        | Cost       |
 | -------------- | ---------- |
@@ -96,31 +104,38 @@ Hotfix costs a full round of regen so healing every round isn't free; the heal a
 
 ## Starting Numbers (placeholders, tune by playing)
 
-- Boss: TBD HP per phase
-- Heroes: TBD HP each
-- Damage / heal values: TBD (Pixel Perfect ~2x a normal attack, Hotfix heal < boss average damage per round)
-- Defense / attack drop: 15–30%
-- Thermal Shock bonus: TBD (ex: +50%)
+The current values; each lives in one constant in the code, so tuning is a one-line change.
+
+- Boss: 150 HP per phase (a phase lasts about 5 rounds at ~30 hero damage a round)
+- Heroes: 40 HP each
+- Hero damage: Firewall 10, FreezeFrame 10, Pixel Perfect 20; Hotfix heals 15 (`Ability.cs`)
+- Boss damage: Flying Fists 12, MEATeor Shower 9 (`BossAttacks.cs`)
+- Burn: 3 damage a round for 3 rounds, 20% from Firewall (`StatusRules.cs`)
+- Freeze: 20% from FreezeFrame
+- Defense / attack drop: 25% for 4 rounds (GDD range 15–30%)
+- Thermal Shock bonus: +50%
+- MEATeor Shower defense drop chance: 40%
+- Dodge & parry: wind-up 0.3–0.8s, flight 0.7s, dodge window ±0.25s, parry window ±0.035s, a parry fills the SP pool (`DefenseRules.cs`)
 - MEATeor Hammer parry counter: TBD (~15–20% of phase 2 HP)
-- MEATeor Shower defense drop chance: TBD (~40%)
+- Percent changes round to the nearest point, so small hits like a burn still feel them
 
 ## Mechanics
 
-| #  | Mechanic                | What it covers                                                           | Used by                                              |
-| -- | ----------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
-| 1  | Round & turn loop       | heroes act in any order, then the boss; downed heroes; win/lose          | everything                                           |
-| 2  | Spirit Points pool      | start 3SP, +3SP per round, cap 6SP, Burnout, Coffee Break +2SP            | all abilities                                        |
-| 3  | Damage & healing        | one damage and one heal function every ability goes through              | every attack, Hotfix                                 |
-| 4  | Boss phases             | phase 1 -> heal to full -> phase 2, swaps attacks, weakness and sprite    | the boss                                             |
-| 5  | Status effects          | burn and freeze, with durations, applied by chance                       | Firewall, FreezeFrame, Scalding Broth                |
-| 6  | Stat modifiers          | defense drop and attack drop (15–30%, 4 rounds, refresh on reapply)       | Negative Space, MEATeor Shower                       |
-| 7  | Cleanse                 | remove debuffs from a hero                                               | Git Revert                                           |
-| 8  | Boss AI                 | picks one of the current phase's attacks each turn                       | the boss turn                                        |
-| 9  | Dodge & parry           | timing windows during boss attacks, one button per hero                  | every boss attack                                    |
-| 10 | Hit/miss & chance rolls | miss chance, debuff chances, seedable RNG                                | Pixel Perfect, all chance-based debuffs              |
-| 11 | Elemental weakness      | fire / ice damage types, x2 against the phase's weakness                 | Firewall, FreezeFrame, Burn                          |
-| 12 | Thermal Shock           | bonus fire damage on a frozen character, stacks with weakness            | Firewall, Burn + FreezeFrame                         |
-| 13 | Parry chain             | 3 parries in a row across both heroes -> massive damage to the boss      | MEATeor Hammer                                       |
+| #  | Mechanic                | What it covers                                                              | Used by                                 | Status                                          |
+| -- | ----------------------- | --------------------------------------------------------------------------- | --------------------------------------- | ----------------------------------------------- |
+| 1  | Round & turn loop       | heroes act in any order, then the boss; downed heroes; win/lose             | everything                              | done                                            |
+| 2  | Spirit Points pool      | start 3SP, +3SP per round, cap 6SP, Burnout, Coffee Break +2SP               | all abilities                           | done                                            |
+| 3  | Damage & healing        | one damage and one heal function every ability goes through                 | every attack, Hotfix                    | done                                            |
+| 4  | Boss phases             | phase 1 -> heal to full -> phase 2, swaps attacks, weakness and sprite       | the boss                                | done (no sprite swap yet)                       |
+| 5  | Status effects          | burn and freeze, with durations, applied by chance                          | Firewall, FreezeFrame, Scalding Broth   | done (Scalding Broth not in yet)                |
+| 6  | Stat modifiers          | defense drop and attack drop (25%, 4 rounds, refresh on reapply)             | Negative Space, MEATeor Shower          | done                                            |
+| 7  | Cleanse                 | remove debuffs from a hero                                                  | Git Revert, Thermal Shock               | done                                            |
+| 8  | Boss AI                 | picks one of the current phase's attacks at random each turn                | the boss turn                           | done (phase 2 attacks not in yet)               |
+| 9  | Dodge & parry           | dodge key per hero, parry quick time event with a random key and a ring     | every boss attack                       | done                                            |
+| 10 | Hit/miss & chance rolls | miss chance, debuff chances, seedable RNG                                   | Pixel Perfect, all chance-based debuffs | chance rolls done; Pixel Perfect miss not yet   |
+| 11 | Elemental weakness      | fire / ice damage types, x2 against the phase's weakness                    | Firewall, FreezeFrame, Burn             | done                                            |
+| 12 | Thermal Shock           | +50% fire damage on a frozen character, stacks with weakness, clears both   | Firewall, Burn + FreezeFrame            | done                                            |
+| 13 | Parry chain             | 3 parries in a row across both heroes -> massive damage to the boss         | MEATeor Hammer                          | not yet                                         |
 
 ## Task Split
 

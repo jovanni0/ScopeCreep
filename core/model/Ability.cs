@@ -1,4 +1,5 @@
 using ScopeCreep.Core.enums;
+using ScopeCreep.Core.status;
 
 namespace ScopeCreep.Core.model;
 
@@ -29,27 +30,41 @@ public abstract record Ability
 
 
         /**
-         *  Fire attack damage to the boss.
-         *  TODO: implement burn chance.
+         *  Fire attack damage to the boss, with a chance to set it on fire when it hits.
+         *  On a frozen boss the fire goes into the Thermal Shock instead, so it leaves no burn behind.
          */
         public sealed record Firewall() : Offensive("Firewall", 2)
         {
+            public const int DAMAGE = 10;
+
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                battle.dealDamageToBoss(user, this, 10, Element.FIRE);
+                bool is_thermal_shock = Battle.isThermalShock(target, Element.FIRE);
+                bool is_hit           = battle.dealDamageToBoss(user, this, DAMAGE, Element.FIRE);
+
+                if (is_hit && !is_thermal_shock)
+                {
+                    battle.tryApplyStatus(target, StatusEffect.BURN, StatusRules.BURN_CHANCE);
+                }
             }
         }
 
 
         /**
-         *  Ice attack damage to the boss.
-         *  TODO: implement freeze chance.
+         *  Ice attack damage to the boss, with a chance to freeze it when it hits.
          */
         public sealed record FreezeFrame() : Offensive("Freeze Frame", 2)
         {
+            public const int DAMAGE = 10;
+
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                battle.dealDamageToBoss(user, this, 10, Element.ICE);
+                bool is_hit = battle.dealDamageToBoss(user, this, DAMAGE, Element.ICE);
+
+                if (is_hit)
+                {
+                    battle.tryApplyStatus(target, StatusEffect.FREEZE, StatusRules.FREEZE_CHANCE);
+                }
             }
         }
 
@@ -59,22 +74,26 @@ public abstract record Ability
          */
         public sealed record PixelPerfect() : Offensive("Pixel Perfect", 3)
         {
+            public const int DAMAGE = 20;
+
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                battle.dealDamageToBoss(user, this, 20, Element.NONE);
+                battle.dealDamageToBoss(user, this, DAMAGE, Element.NONE);
             }
         }
 
 
         /**
-         *  Attack and defense drop on the boss.
-         *  TODO: implement stat drop on the boss.
+         *  Defense drop and attack drop on the boss. Recasting it only refreshes the durations.
          */
         public sealed record NegativeSpace() : Offensive("Negative Space", 3)
         {
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                
+                if (!battle.tryHit(user, this)) return;
+
+                battle.applyStatus(target, StatusEffect.DEFENSE_DROP);
+                battle.applyStatus(target, StatusEffect.ATTACK_DROP);
             }
         }
     }
@@ -96,22 +115,23 @@ public abstract record Ability
          */
         public sealed record Hotfix() : Support("Hotfix", 3)
         {
+            public const int HEAL = 15;
+
             public override void execute(Battle battle, Combatant.Hero receiver)
             {
-                battle.heal(receiver, 15);
+                battle.heal(receiver, HEAL);
             }
         }
 
 
         /**
-         *  Removes debuffs on entire team.
-         *  TODO: implement.
+         *  Removes every debuff from one ally. A frozen ally thaws in time to act this round.
          */
         public sealed record GitRevert() : Support("Git Revert", 1)
         {
             public override void execute(Battle battle, Combatant.Hero receiver)
             {
-                
+                battle.cleanse(receiver);
             }
         }
     }
@@ -133,9 +153,11 @@ public abstract record Ability
          */
         public sealed record CoffeeBreak() : Self("Coffee Break", 0)
         {
+            public const int SP_GAIN = 2;
+
             public override void execute(Battle battle, Combatant.Hero user)
             {
-                battle.gainSpiritPoints(2);
+                battle.gainSpiritPoints(SP_GAIN);
             }
         }
     }

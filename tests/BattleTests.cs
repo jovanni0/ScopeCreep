@@ -24,7 +24,7 @@ public class BattleTests
 
         battle.useOffensiveAbility(coder, new Ability.Offensive.Firewall());
 
-        Assert.Equal(50, battle.state.boss.hp);
+        Assert.Equal(Combatant.Boss.MAX_HP - 10, battle.state.boss.hp);
     }
 
 
@@ -34,10 +34,10 @@ public class BattleTests
         var battle = newBattle();
         var coder  = battle.state.heroes[0];
 
-        battle.dealDamageToBoss(coder, new Ability.Offensive.Firewall(), 60, Element.NONE);
+        battle.dealDamageToBoss(coder, new Ability.Offensive.Firewall(), Combatant.Boss.MAX_HP, Element.NONE);
 
         Assert.Equal(BossPhase.PHASE_2, battle.state.boss.phase);
-        Assert.Equal(60, battle.state.boss.hp);
+        Assert.Equal(Combatant.Boss.MAX_HP, battle.state.boss.hp);
         Assert.Equal(BattleStatus.IN_PROGRESS, battle.state.status);
     }
 
@@ -47,11 +47,11 @@ public class BattleTests
     {
         var battle = newBattle();
         var coder  = battle.state.heroes[0];
-        battle.dealDamageToBoss(coder, new Ability.Offensive.Firewall(), 60, Element.NONE);
+        battle.dealDamageToBoss(coder, new Ability.Offensive.Firewall(), Combatant.Boss.MAX_HP, Element.NONE);
 
         battle.useOffensiveAbility(coder, new Ability.Offensive.Firewall());
 
-        Assert.Equal(40, battle.state.boss.hp);
+        Assert.Equal(Combatant.Boss.MAX_HP - 20, battle.state.boss.hp);
     }
 
 
