@@ -34,6 +34,7 @@ public abstract class Combatant
 
     /** Reapplying an effect refreshes its duration, it never stacks. */
     internal void applyStatus(StatusEffect effect, int rounds) => status_rounds[effect] = rounds;
+    internal void removeStatus(StatusEffect effect)            => status_rounds.Remove(effect);
 
 
     /**

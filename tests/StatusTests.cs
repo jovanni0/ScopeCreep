@@ -269,21 +269,6 @@ public class StatusTests
 
 
     [Fact]
-    public async Task burnStillTicksWhileTheBossIsFrozen()
-    {
-        var battle = newBattle();
-        var boss   = battle.state.boss;
-        battle.applyStatus(boss, StatusEffect.FREEZE);
-        battle.applyStatus(boss, StatusEffect.BURN);
-
-        await battle.runBossTurn();
-
-        Assert.Equal(boss.max_hp - withThermalShock(StatusRules.BURN_DAMAGE), boss.hp);   // frozen, so Thermal Shock
-        Assert.Equal(StatusRules.BURN_DURATION - 1, boss.statuses[StatusEffect.BURN]);
-    }
-
-
-    [Fact]
     public async Task frozenHeroSkipsTheNextRoundThenActs()
     {
         var battle = newBattle();
@@ -321,7 +306,7 @@ public class StatusTests
     }
 
 
-    private static int withThermalShock(int damage) => damage + damage * StatusRules.THERMAL_SHOCK_BONUS_PERCENT / 100;
+    private static int withThermalShock(int damage) => StatusRules.scale(damage, StatusRules.THERMAL_SHOCK_BONUS_PERCENT);
 
 
     [Fact]
@@ -368,42 +353,208 @@ public class StatusTests
 
 
     [Fact]
-    public async Task burnOnAFrozenBossDealsThermalShockUntilItThaws()
+    public void thermalShockFromFirewallThawsTheBossAndLeavesNoBurn()
+    {
+        var battle = newBattle(roll: 0.0);   // the burn roll would land
+        var boss   = battle.state.boss;
+        battle.applyStatus(boss, StatusEffect.FREEZE);
+
+        battle.useOffensiveAbility(battle.state.heroes[0], new Ability.Offensive.Firewall());
+
+        Assert.False(boss.hasStatus(StatusEffect.FREEZE));
+        Assert.False(boss.hasStatus(StatusEffect.BURN));
+    }
+
+
+    [Fact]
+    public async Task thawedByThermalShockTheBossAttacksThisRound()
+    {
+        var battle = newBattle(roll: 1.0);
+        var brain  = new CountingBrain();
+        battle.boss_brain = brain;
+        battle.applyStatus(battle.state.boss, StatusEffect.FREEZE);
+        battle.useOffensiveAbility(battle.state.heroes[0], new Ability.Offensive.Firewall());
+
+        await battle.runBossTurn();
+
+        Assert.Equal(1, brain.attacks);
+    }
+
+
+    [Fact]
+    public void thermalShockAlsoPutsOutAnExistingBurn()
+    {
+        var battle = newBattle(roll: 1.0);
+        var boss   = battle.state.boss;
+        battle.applyStatus(boss, StatusEffect.BURN);
+        battle.applyStatus(boss, StatusEffect.FREEZE);   // burning, then frozen
+
+        battle.useOffensiveAbility(battle.state.heroes[0], new Ability.Offensive.Firewall());
+
+        Assert.Empty(boss.statuses);
+    }
+
+
+    /** Burning, then frozen: the burn's round end damage is the shock, and neither effect is left after it. */
+    [Fact]
+    public async Task burnOnAFrozenBossShocksOnceThenBothAreGone()
+    {
+        var battle  = newBattle(roll: 1.0);
+        var boss    = battle.state.boss;
+        int shocked = 0;
+        battle.thermal_shocked += who => shocked++;
+        battle.applyStatus(boss, StatusEffect.BURN);
+        battle.applyStatus(boss, StatusEffect.FREEZE);
+
+        await battle.runBossTurn();   // skips the attack, then the burn shocks at round end
+        int after_shock = boss.hp;
+        await battle.runBossTurn();
+
+        Assert.Equal(1, shocked);
+        Assert.Equal(boss.max_hp - withThermalShock(StatusRules.BURN_DAMAGE), after_shock);
+        Assert.Equal(after_shock, boss.hp);
+        Assert.Empty(boss.statuses);
+    }
+
+
+    [Fact]
+    public void thermalShockKeepsTheStatDrops()
     {
         var battle = newBattle(roll: 1.0);
         var boss   = battle.state.boss;
         battle.applyStatus(boss, StatusEffect.FREEZE);
-        battle.applyStatus(boss, StatusEffect.BURN);
+        battle.applyStatus(boss, StatusEffect.DEFENSE_DROP);
+        battle.applyStatus(boss, StatusEffect.ATTACK_DROP);
 
-        await battle.runBossTurn();   // skips the attack, still frozen at round end
-        int after_frozen_round = boss.hp;
-        await battle.runBossTurn();   // thaws at the start of its turn, then burns normally
+        battle.useOffensiveAbility(battle.state.heroes[0], new Ability.Offensive.Firewall());
 
-        Assert.Equal(boss.max_hp - withThermalShock(StatusRules.BURN_DAMAGE), after_frozen_round);
-        Assert.Equal(after_frozen_round - StatusRules.BURN_DAMAGE, boss.hp);
+        Assert.True(boss.hasStatus(StatusEffect.DEFENSE_DROP));
+        Assert.True(boss.hasStatus(StatusEffect.ATTACK_DROP));
     }
 
 
-    /** The GDD example: freeze then Firewall in the same round, then Firewall again next round while still frozen. */
-    [Fact]
-    public async Task thermalShockWorksInTheFreezeRoundAndTheNextOne()
+    /** Attacks a random hero for a fixed amount. */
+    private class HittingBrain(int damage) : I_BossBrain
     {
-        var battle   = newBattle(roll: 1.0);
-        var boss     = battle.state.boss;
-        var coder    = battle.state.heroes[0];
-        var designer = battle.state.heroes[1];
-        int shocked  = 0;
-        battle.thermal_shocked += who => shocked++;
+        public BossAttack pickAttack(BattleState state) => new BossAttack("Flying Fists", damage, false);
+    }
 
-        battle.applyStatus(boss, StatusEffect.FREEZE);   // as if FreezeFrame landed the freeze
-        battle.useOffensiveAbility(coder, new Ability.Offensive.Firewall());
-        battle.useSelfAbility(designer, new Ability.Self.CoffeeBreak());
+
+    private static int missingHp(Battle battle) => battle.state.heroes.Sum(it => it.max_hp - it.hp);
+
+
+    [Fact]
+    public void negativeSpaceDropsTheBossDefenseAndAttack()
+    {
+        var battle = newBattle();
+        var boss   = battle.state.boss;
+
+        battle.useOffensiveAbility(battle.state.heroes[1], new Ability.Offensive.NegativeSpace());
+
+        Assert.Equal(StatusRules.STAT_DROP_DURATION, boss.statuses[StatusEffect.DEFENSE_DROP]);
+        Assert.Equal(StatusRules.STAT_DROP_DURATION, boss.statuses[StatusEffect.ATTACK_DROP]);
+        Assert.Equal(boss.max_hp, boss.hp);
+    }
+
+
+    [Fact]
+    public void negativeSpaceDoesNothingWhenItMisses()
+    {
+        var battle = newBattle();
+        battle.hit_resolver = new NeverHit();
+
+        battle.useOffensiveAbility(battle.state.heroes[1], new Ability.Offensive.NegativeSpace());
+
+        Assert.Empty(battle.state.boss.statuses);
+    }
+
+
+    [Fact]
+    public void defenseDropMakesTheBossTakeMoreDamage()
+    {
+        var battle = newBattle(roll: 1.0);
+        var boss   = battle.state.boss;
+        battle.applyStatus(boss, StatusEffect.DEFENSE_DROP);
+
+        battle.useOffensiveAbility(battle.state.heroes[0], new Ability.Offensive.Firewall());
+
+        Assert.Equal(boss.max_hp - StatusRules.scale(10, StatusRules.DEFENSE_DROP_PERCENT), boss.hp);
+    }
+
+
+    [Fact]
+    public async Task attackDropMakesTheBossDealLessDamage()
+    {
+        var battle = newBattle();
+        battle.boss_brain = new HittingBrain(12);
+        battle.applyStatus(battle.state.boss, StatusEffect.ATTACK_DROP);
+
         await battle.runBossTurn();
 
-        battle.useOffensiveAbility(coder, new Ability.Offensive.Firewall());
+        Assert.Equal(StatusRules.scale(12, -StatusRules.ATTACK_DROP_PERCENT), missingHp(battle));
+    }
 
-        Assert.Equal(2, shocked);
-        Assert.Equal(boss.max_hp - 2 * withThermalShock(10), boss.hp);
+
+    [Fact]
+    public async Task defenseDropOnAHeroMakesBossHitsHurtMore()
+    {
+        var battle = newBattle();
+        battle.boss_brain = new HittingBrain(12);
+        foreach (var hero in battle.state.heroes)
+        {
+            battle.applyStatus(hero, StatusEffect.DEFENSE_DROP);
+        }
+
+        await battle.runBossTurn();
+
+        Assert.Equal(StatusRules.scale(12, StatusRules.DEFENSE_DROP_PERCENT), missingHp(battle));
+    }
+
+
+    [Fact]
+    public async Task defenseDropAlsoRaisesBurnDamage()
+    {
+        var battle = newBattle();
+        var boss   = battle.state.boss;
+        battle.applyStatus(boss, StatusEffect.BURN);
+        battle.applyStatus(boss, StatusEffect.DEFENSE_DROP);
+
+        await battle.runBossTurn();
+
+        Assert.Equal(boss.max_hp - StatusRules.scale(StatusRules.BURN_DAMAGE, StatusRules.DEFENSE_DROP_PERCENT), boss.hp);
+    }
+
+
+    [Fact]
+    public async Task statDropsLastFourRoundsThenEnd()
+    {
+        var battle = newBattle();
+        var boss   = battle.state.boss;
+        battle.applyStatus(boss, StatusEffect.DEFENSE_DROP);
+
+        for (int i = 0; i < StatusRules.STAT_DROP_DURATION - 1; i++)
+        {
+            await battle.runBossTurn();
+        }
+        Assert.Equal(1, boss.statuses[StatusEffect.DEFENSE_DROP]);
+
+        await battle.runBossTurn();
+        Assert.False(boss.hasStatus(StatusEffect.DEFENSE_DROP));
+    }
+
+
+    [Fact]
+    public async Task recastingNegativeSpaceRefreshesTheDrops()
+    {
+        var battle   = newBattle();
+        var boss     = battle.state.boss;
+        var designer = battle.state.heroes[1];
+        battle.useOffensiveAbility(designer, new Ability.Offensive.NegativeSpace());
+        await battle.runBossTurn();
+
+        battle.useOffensiveAbility(designer, new Ability.Offensive.NegativeSpace());
+
+        Assert.Equal(StatusRules.STAT_DROP_DURATION, boss.statuses[StatusEffect.DEFENSE_DROP]);
+        Assert.Equal(StatusRules.STAT_DROP_DURATION, boss.statuses[StatusEffect.ATTACK_DROP]);
     }
 }
-

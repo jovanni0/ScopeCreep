@@ -23,8 +23,13 @@ namespace ScopeCreep.Game.status;
  *  A skipped turn shows as the combatant straining against the ice; thawing shatters the block. Both happen at
  *  the start of a turn, so they play right away instead of waiting for the round end.
  *
- *  Thermal Shock (fire on a frozen target): a cloud of steam bursts off the ice, which flashes orange and chips.
- *  It plays with the damage that caused it: right away for Firewall, in the round end beat for a burn.
+ *  Thermal Shock (fire on a frozen target): fire and ice cancel out. A cloud of steam bursts off the target, the ice
+ *  shatters and the fire goes out. It plays with the damage that caused it: right away for Firewall, in the round
+ *  end beat for a burn.
+ *
+ *  Stat drops: a defense drop is a violet outline pulsing around the sprite (its guard is down), flashing every time
+ *  the target takes damage; an attack drop is rose motes draining off it. Their popups sink instead of rising, and
+ *  a drop lands with a burst of particles falling down.
  *
  *  Everything is drawn in child nodes on top of the sprites, never on the sprites themselves, so it doesn't fight
  *  the dodge & parry animations (which move, scale and tint the sprites) and follows the sprite through jumps
@@ -38,6 +43,8 @@ public partial class StatusLayer : Control
     private readonly Dictionary<Combatant, Control> sprites = new();
     private readonly Dictionary<Combatant, Flames>  flames  = new();
     private readonly Dictionary<Combatant, Ice>     ice     = new();
+    private readonly Dictionary<Combatant, Drops>   drops   = new();
+    private readonly Dictionary<Combatant, (ulong usec, int count)> recent_popups = new();   // to stagger popups that land together
     private readonly List<Action>                   round_end_beat = [];
     private readonly HashSet<Combatant>             shocked        = [];   // Thermal Shock raised, its damage not landed yet
 
@@ -60,6 +67,7 @@ public partial class StatusLayer : Control
             sprites[combatant] = sprite;
             flames[combatant]  = new Flames(sprite);
             ice[combatant]     = new Ice(sprite);
+            drops[combatant]   = new Drops(sprite);
         }
 
         battle.status_applied += onApplied;
@@ -80,6 +88,8 @@ public partial class StatusLayer : Control
         {
             flames[combatant].setBurning(combatant.hasStatus(StatusEffect.BURN) && !combatant.is_down);
             ice[combatant].setFrozen(combatant.hasStatus(StatusEffect.FREEZE) && !combatant.is_down);
+            drops[combatant].setDefenseDown(combatant.hasStatus(StatusEffect.DEFENSE_DROP) && !combatant.is_down);
+            drops[combatant].setAttackDown(combatant.hasStatus(StatusEffect.ATTACK_DROP) && !combatant.is_down);
         }
     }
 
@@ -101,7 +111,30 @@ public partial class StatusLayer : Control
 
     private void onApplied(Combatant who, StatusEffect effect)
     {
-        floatText(who, StatusLook.appliedText(effect), StatusLook.textColor(effect), 30, pop: 1.9f);
+        int  slot      = nextPopupSlot(who);
+        bool is_a_drop = effect is StatusEffect.DEFENSE_DROP or StatusEffect.ATTACK_DROP;
+
+        if (is_a_drop)
+        {
+            drops[who].land(StatusLook.color(effect));
+        }
+
+        floatText(who, StatusLook.appliedText(effect), StatusLook.textColor(effect), 30, pop: 1.9f,
+                  delay: slot * 0.15, height: 0.2f - slot * 0.17f, drift: is_a_drop ? -26 : 56);
+    }
+
+
+    /**
+     *  Popups on the same combatant within a moment of each other (Negative Space lands two drops at once)
+     *  stack upward and come in one after the other instead of overlapping.
+     */
+    private int nextPopupSlot(Combatant who)
+    {
+        ulong now  = Time.GetTicksUsec();
+        int   slot = recent_popups.TryGetValue(who, out var last) && now - last.usec < 250_000 ? last.count + 1 : 0;
+
+        recent_popups[who] = (now, slot);
+        return slot;
     }
 
 
@@ -147,6 +180,8 @@ public partial class StatusLayer : Control
 
     private void onDamaged(Combatant who, int _)
     {
+        drops[who].flashDefense();
+
         if (shocked.Remove(who))
         {
             showThermalShock(who);
@@ -154,9 +189,14 @@ public partial class StatusLayer : Control
     }
 
 
+    /**
+     *  The freeze and the burn are already gone in the battle state: shatter and douse them now, with the steam,
+     *  rather than at the next refresh.
+     */
     private void showThermalShock(Combatant who)
     {
-        ice[who].scald();
+        ice[who].setFrozen(false);
+        flames[who].setBurning(false);
         steam(sprites[who]);
         floatText(who, "THERMAL SHOCK!", StatusLook.thermal_color, 30, pop: 2.1f, height: -0.08f);
     }
@@ -168,6 +208,8 @@ public partial class StatusLayer : Control
         {
             showThermalShock(who);
         }
+
+        drops[who].flashDefense();
 
         switch (effect)
         {
@@ -193,7 +235,8 @@ public partial class StatusLayer : Control
      *  A number or word that pops over the top of the sprite and drifts up. It sits above the sprite's center,
      *  where the dodge & parry numbers appear, so a burn and a hit in the same round don't overlap.
      */
-    private void floatText(Combatant who, string text, Color color, int font_size, float pop, double delay = 0, float height = 0.2f)
+    private void floatText(
+        Combatant who, string text, Color color, int font_size, float pop, double delay = 0, float height = 0.2f, float drift = 56)
     {
         var sprite = sprites[who];
 
@@ -214,7 +257,7 @@ public partial class StatusLayer : Control
         var rise = label.CreateTween().SetParallel();
         rise.TweenProperty(label, "modulate", Colors.White, 0.05).SetDelay(delay);
         rise.TweenProperty(label, "scale", Vector2.One, 0.2).SetDelay(delay).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-        rise.TweenProperty(label, "position:y", label.Position.Y - 56, 1.0).SetDelay(delay).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        rise.TweenProperty(label, "position:y", label.Position.Y - drift, 1.0).SetDelay(delay).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         rise.TweenProperty(label, "modulate:a", 0.0, 0.45).SetDelay(delay + 0.55);
         rise.Chain().TweenCallback(Callable.From(label.QueueFree));
     }
@@ -527,21 +570,6 @@ public partial class StatusLayer : Control
 
 
         /**
-         *  Fire hits the ice: it flashes orange-hot and cracks off a few chips.
-         */
-        public void scald()
-        {
-            if (!is_frozen) return;
-
-            shards(12, speed: (80, 200));
-
-            var motion = restartBlock();
-            block.Modulate = new Color(2.4f, 1.3f, 0.6f);
-            motion.TweenProperty(block, "modulate", Colors.White, 0.45).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
-        }
-
-
-        /**
          *  The block snaps shut around the sprite: it starts big and white-hot and slams down to size,
          *  throwing off a spray of ice.
          */
@@ -644,6 +672,151 @@ public partial class StatusLayer : Control
 
 
     /**
+     *  Defense and attack drops on one sprite. A defense drop is an outline pulsing just outside the sprite:
+     *  its guard is down. An attack drop is motes sinking off it: its strength draining away.
+     */
+    private sealed class Drops
+    {
+        private const float MARGIN = 3f;
+
+        private static readonly Color frame_dim    = new(1, 1, 1, 0.3f);
+        private static readonly Color frame_bright = new(1, 1, 1, 0.9f);
+        private static readonly Color frame_flash  = new(2.2f, 2.2f, 2.2f, 1);
+
+        private readonly Control        sprite;
+        private readonly Panel          frame;
+        private readonly CpuParticles2D drain;
+
+        private Tween? frame_motion;
+        private bool   is_defense_down;
+
+
+        public Drops(Control sprite)
+        {
+            this.sprite = sprite;
+
+            var style = new StyleBoxFlat
+            {
+                DrawCenter  = false,
+                BorderColor = StatusLook.defense_color,
+            };
+            style.SetBorderWidthAll(2);
+            style.SetCornerRadiusAll(2);
+
+            frame = new Panel { MouseFilter = MouseFilterEnum.Ignore, Visible = false };
+            frame.AddThemeStyleboxOverride("panel", style);
+            sprite.AddChild(frame);
+            frame.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            frame.OffsetLeft   = -MARGIN;
+            frame.OffsetTop    = -MARGIN;
+            frame.OffsetRight  = MARGIN;
+            frame.OffsetBottom = MARGIN;
+
+            var ramp = new Gradient();
+            ramp.SetColor(0, StatusLook.attack_color with { A = 0.9f });
+            ramp.SetColor(1, StatusLook.attack_color.Darkened(0.5f) with { A = 0 });
+
+            float width = Mathf.Max(sprite.CustomMinimumSize.X, sprite.Size.X);
+            drain = new CpuParticles2D
+            {
+                Emitting           = false,
+                Amount             = Mathf.Max(6, (int)(width / 16)),
+                Lifetime           = 1.2,
+                LocalCoords        = false,
+                EmissionShape      = CpuParticles2D.EmissionShapeEnum.Rectangle,
+                Direction          = Vector2.Down,
+                Spread             = 8,
+                Gravity            = new Vector2(0, 50),   // heavier than frost: it drips rather than drifts
+                InitialVelocityMin = 8,
+                InitialVelocityMax = 24,
+                ScaleAmountMin     = 2,
+                ScaleAmountMax     = 4,
+                ColorRamp          = ramp,
+            };
+            sprite.AddChild(drain);
+
+            sprite.Resized += fitToSprite;
+            fitToSprite();
+        }
+
+
+        public void setDefenseDown(bool should_drop)
+        {
+            if (should_drop == is_defense_down) return;
+
+            is_defense_down = should_drop;
+
+            if (should_drop)
+            {
+                frame.Visible  = true;
+                frame.Modulate = frame_flash;
+                pulse();
+            }
+            else
+            {
+                var motion = restartFrame();
+                motion.TweenProperty(frame, "modulate:a", 0.0, 0.5);
+                motion.TweenCallback(Callable.From(() => frame.Visible = false));
+            }
+        }
+
+
+        public void setAttackDown(bool should_drop) => drain.Emitting = should_drop;
+
+
+        /** The target took damage while its guard is down: the outline flares, showing why it hurt more. */
+        public void flashDefense()
+        {
+            if (!is_defense_down) return;
+
+            frame.Modulate = frame_flash;
+            pulse();
+        }
+
+
+        /** A drop lands: a shower of particles falls off the sprite in the drop's color. */
+        public void land(Color color)
+        {
+            var ramp = new Gradient();
+            ramp.SetColor(0, Colors.White);
+            ramp.SetColor(1, color with { A = 0 });
+            ramp.AddPoint(0.3f, color);
+
+            burst(sprite, 22, ramp, spread: 30, speed: (60, 170), gravity: 300, is_additive: true, is_falling: true);
+        }
+
+
+        /** Settle from wherever the outline is now into a slow, even pulse. */
+        private void pulse()
+        {
+            var motion = restartFrame();
+            motion.TweenProperty(frame, "modulate", frame_bright, 0.3).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+            motion.TweenCallback(Callable.From(() =>
+            {
+                var loop = restartFrame().SetLoops();
+                loop.TweenProperty(frame, "modulate", frame_dim,    0.7).SetTrans(Tween.TransitionType.Sine);
+                loop.TweenProperty(frame, "modulate", frame_bright, 0.7).SetTrans(Tween.TransitionType.Sine);
+            }));
+        }
+
+
+        private Tween restartFrame()
+        {
+            frame_motion?.Kill();
+            frame_motion = frame.CreateTween();
+            return frame_motion;
+        }
+
+
+        private void fitToSprite()
+        {
+            drain.Position            = new Vector2(sprite.Size.X / 2, sprite.Size.Y * 0.35f);
+            drain.EmissionRectExtents = new Vector2(sprite.Size.X * 0.4f, sprite.Size.Y * 0.25f);
+        }
+    }
+
+
+    /**
      *  A cloud of steam: soft puffs that billow up and swell as they fade. Frees itself when done.
      */
     private static void steam(Control sprite)
@@ -698,7 +871,8 @@ public partial class StatusLayer : Control
         float                      spread,
         (float min, float max)     speed,
         float                      gravity,
-        bool                       is_additive)
+        bool                       is_additive,
+        bool                       is_falling = false)
     {
         var particles = new CpuParticles2D
         {
@@ -711,7 +885,7 @@ public partial class StatusLayer : Control
             EmissionShape       = CpuParticles2D.EmissionShapeEnum.Rectangle,
             EmissionRectExtents = new Vector2(sprite.Size.X * 0.4f, sprite.Size.Y * 0.15f),
             Position            = new Vector2(sprite.Size.X / 2, sprite.Size.Y * 0.6f),
-            Direction           = Vector2.Up,
+            Direction           = is_falling ? Vector2.Down : Vector2.Up,
             Spread              = spread,
             Gravity             = new Vector2(0, gravity),
             InitialVelocityMin  = speed.min,

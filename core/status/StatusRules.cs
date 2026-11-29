@@ -31,10 +31,20 @@ public static class StatusRules
     public const double FREEZE_CHANCE = 0.2;
 
     /**
-     *  Thermal Shock: extra fire damage on a frozen target, in percent (rounded down). It applies on top of
-     *  the fire weakness, so Firewall on a frozen phase 2 boss deals 10, x2 for the weakness = 20, +50% = 30.
+     *  Thermal Shock: extra fire damage on a frozen target, in percent. It applies on top of the fire weakness,
+     *  so Firewall on a frozen phase 2 boss deals 10, x2 for the weakness = 20, +50% = 30.
+     *  Fire and ice cancel out: the shock removes both the freeze and the burn from the target.
      */
     public const int THERMAL_SHOCK_BONUS_PERCENT = 50;
+
+    /** Rounds a defense or attack drop lasts. */
+    public const int STAT_DROP_DURATION = 4;
+
+    /** Extra damage taken under a defense drop, in percent. The GDD range is 15-30; placeholder, tune by playing. */
+    public const int DEFENSE_DROP_PERCENT = 25;
+
+    /** Less damage dealt under an attack drop, in percent. The GDD range is 15-30; placeholder, tune by playing. */
+    public const int ATTACK_DROP_PERCENT = 25;
 
 
     /**
@@ -42,8 +52,10 @@ public static class StatusRules
      */
     public static int duration(StatusEffect effect) => effect switch
     {
-        StatusEffect.BURN   => BURN_DURATION,
-        StatusEffect.FREEZE => FREEZE_TURNS,
+        StatusEffect.BURN         => BURN_DURATION,
+        StatusEffect.FREEZE       => FREEZE_TURNS,
+        StatusEffect.DEFENSE_DROP => STAT_DROP_DURATION,
+        StatusEffect.ATTACK_DROP  => STAT_DROP_DURATION,
         _ => throw new UnreachableException()
     };
 
@@ -53,8 +65,18 @@ public static class StatusRules
      */
     public static bool isTickedAtRoundEnd(StatusEffect effect) => effect switch
     {
-        StatusEffect.BURN   => true,
-        StatusEffect.FREEZE => false,
+        StatusEffect.BURN         => true,
+        StatusEffect.FREEZE       => false,
+        StatusEffect.DEFENSE_DROP => true,
+        StatusEffect.ATTACK_DROP  => true,
         _ => throw new UnreachableException()
     };
+
+
+    /**
+     *  The damage changed by a percentage (+25 = 25% more, -25 = 25% less), rounded to the nearest point,
+     *  so small numbers like a 3 damage burn still feel the change.
+     */
+    public static int scale(int damage, int percent) =>
+        (int)Math.Round(damage * (100 + percent) / 100.0, MidpointRounding.AwayFromZero);
 }

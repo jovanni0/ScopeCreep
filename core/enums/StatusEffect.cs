@@ -9,4 +9,6 @@ public enum StatusEffect
 {
     BURN,
     FREEZE,
+    DEFENSE_DROP,
+    ATTACK_DROP,
 }

@@ -27,7 +27,7 @@ public class Battle
     public event Action<Combatant, StatusEffect, int>?  status_ticked;   // the damage the effect dealt at round end
     public event Action<Combatant, StatusEffect>?       status_ended;
     public event Action<Combatant, StatusEffect>?       turn_skipped;   // the effect that made the combatant lose its turn
-    public event Action<Combatant>?                     thermal_shocked;   // raised right before the boosted damage lands
+    public event Action<Combatant>?                     thermal_shocked;   // raised right before the boosted damage lands; the freeze and burn are already gone
 
     public bool is_hero_phase_over => state.heroes.All(it => it.has_acted || it.is_down);
     
@@ -124,6 +124,8 @@ public class Battle
 
     private void dealDamageToHero(Combatant.Hero target, int damage)
     {
+        damage = statModifiedDamage(state.boss, target, damage);
+
         target.takeDamage(damage);
         damaged?.Invoke(target, damage);
     }
@@ -135,14 +137,11 @@ public class Battle
     public bool dealDamageToBoss(Combatant.Hero attacker, Ability.Offensive ability, int damage, Element damage_type)
     {
         var boss = state.boss;
-            
-        if (!hit_resolver.hits(ability, attacker, boss))
-        {
-            missed?.Invoke(boss);
-            return false;
-        }
+
+        if (!tryHit(attacker, ability)) return false;
 
         damage = elementalDamage(boss, damage, damage_type);
+        damage = statModifiedDamage(attacker, boss, damage);
 
         boss.takeDamage(damage);
         damaged?.Invoke(boss, damage);
@@ -153,6 +152,18 @@ public class Battle
         }
 
         return true;
+    }
+
+
+    /**
+     *  Roll whether the ability lands on the boss. Returns false, and reports the miss, when it doesn't.
+     */
+    public bool tryHit(Combatant.Hero attacker, Ability.Offensive ability)
+    {
+        if (hit_resolver.hits(ability, attacker, state.boss)) return true;
+
+        missed?.Invoke(state.boss);
+        return false;
     }
 
 
@@ -319,6 +330,8 @@ public class Battle
 
                 applyStatusTick(combatant, effect);
 
+                if (!combatant.hasStatus(effect)) continue;   // a Thermal Shock just put the burn out
+
                 if (combatant.tickStatus(effect))
                 {
                     status_ended?.Invoke(combatant, effect);
@@ -335,6 +348,9 @@ public class Battle
             case StatusEffect.BURN:
                 dealBurnDamage(target);
                 break;
+            case StatusEffect.DEFENSE_DROP:
+            case StatusEffect.ATTACK_DROP:
+                break;   // they only change damage while they last
             default:
                 throw new UnreachableException();
         }
@@ -347,6 +363,7 @@ public class Battle
     private void dealBurnDamage(Combatant target)
     {
         int damage = elementalDamage(target, StatusRules.BURN_DAMAGE, Element.FIRE);
+        damage = statModifiedDamage(null, target, damage);   // a burn has no attacker, so only defense drop counts
 
         target.takeDamage(damage);
         status_ticked?.Invoke(target, StatusEffect.BURN, damage);
@@ -367,6 +384,7 @@ public class Battle
 
     /**
      *  Apply the boss's elemental weakness, then Thermal Shock on top of it.
+     *  The shock spends the fire and the ice: the target is no longer frozen or burning afterwards.
      */
     private int elementalDamage(Combatant target, int damage, Element element)
     {
@@ -377,8 +395,29 @@ public class Battle
 
         if (isThermalShock(target, element))
         {
-            damage += damage * StatusRules.THERMAL_SHOCK_BONUS_PERCENT / 100;
+            damage = StatusRules.scale(damage, StatusRules.THERMAL_SHOCK_BONUS_PERCENT);
+            target.removeStatus(StatusEffect.FREEZE);
+            target.removeStatus(StatusEffect.BURN);
             thermal_shocked?.Invoke(target);
+        }
+
+        return damage;
+    }
+
+
+    /**
+     *  An attack drop on the attacker lowers the damage, a defense drop on the target raises it.
+     */
+    private static int statModifiedDamage(Combatant? attacker, Combatant target, int damage)
+    {
+        if (attacker is not null && attacker.hasStatus(StatusEffect.ATTACK_DROP))
+        {
+            damage = StatusRules.scale(damage, -StatusRules.ATTACK_DROP_PERCENT);
+        }
+
+        if (target.hasStatus(StatusEffect.DEFENSE_DROP))
+        {
+            damage = StatusRules.scale(damage, StatusRules.DEFENSE_DROP_PERCENT);
         }
 
         return damage;

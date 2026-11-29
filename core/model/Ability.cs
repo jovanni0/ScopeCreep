@@ -31,14 +31,16 @@ public abstract record Ability
 
         /**
          *  Fire attack damage to the boss, with a chance to set it on fire when it hits.
+         *  On a frozen boss the fire goes into the Thermal Shock instead, so it leaves no burn behind.
          */
         public sealed record Firewall() : Offensive("Firewall", 2)
         {
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                bool is_hit = battle.dealDamageToBoss(user, this, 10, Element.FIRE);
+                bool is_thermal_shock = Battle.isThermalShock(target, Element.FIRE);
+                bool is_hit           = battle.dealDamageToBoss(user, this, 10, Element.FIRE);
 
-                if (is_hit)
+                if (is_hit && !is_thermal_shock)
                 {
                     battle.tryApplyStatus(target, StatusEffect.BURN, StatusRules.BURN_CHANCE);
                 }
@@ -76,14 +78,16 @@ public abstract record Ability
 
 
         /**
-         *  Attack and defense drop on the boss.
-         *  TODO: implement stat drop on the boss.
+         *  Defense drop and attack drop on the boss. Recasting it only refreshes the durations.
          */
         public sealed record NegativeSpace() : Offensive("Negative Space", 3)
         {
             public override void execute(Battle battle, Combatant.Hero user, Combatant.Boss target)
             {
-                
+                if (!battle.tryHit(user, this)) return;
+
+                battle.applyStatus(target, StatusEffect.DEFENSE_DROP);
+                battle.applyStatus(target, StatusEffect.ATTACK_DROP);
             }
         }
     }
