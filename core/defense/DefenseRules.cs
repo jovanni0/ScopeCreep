@@ -19,8 +19,11 @@ public static class DefenseRules
     /** How far from the impact (in seconds, either side) the parry key still counts. */
     public const double PARRY_WINDOW = 0.035;
 
-    /** How far from the impact (in seconds, either side) the dodge key still counts. */
-    public const double DODGE_WINDOW = 0.12;
+    /**
+     *  How far from the impact (in seconds, either side) the dodge key still counts. About 7 times the parry
+     *  window: dodging is the safe, forgiving answer, parrying the precise one.
+     */
+    public const double DODGE_WINDOW = 0.25;
 
     /** The keys a parry can ask for: the bottom letter row of a QWERTY keyboard. */
     public const string PARRY_KEYS = "ZXCVBNM";

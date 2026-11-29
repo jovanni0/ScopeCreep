@@ -76,7 +76,7 @@ The boss picks one of its current phase's attacks at random each turn. Until Sca
 ## Dodge & Parry
 
 The boss winds up for a random time (0.3–0.8s) so the timing can't be memorized, then the attack flies for 0.7s. Each targeted hero can answer it one of two ways:
-  - **dodge**: the hero's own key (F / J), pressed within 0.12s of the impact. No damage and no debuff, no reward.
+  - **dodge**: the hero's own key (F / J), pressed within 0.25s of the impact (about 7 times more forgiving than the parry). No damage and no debuff, no reward. The key is shown above the hero under "DODGE"; when the hero is targeted, its red outline drains from the throw, and when it runs out the dodge window is open and the key turns green.
   - **parry**: a random key from the bottom row (Z X C V B N M), shown on the spot where the attack will land. During the wind-up a big ring waits around the key; when the boss throws, the ring starts closing, always at the same speed, and meets the key's circle on the impact. The key lights up gold for the parry window: pressed within 0.035s of the impact, no damage, no debuff, the SP pool fills up completely, and the attack flies back into the boss for the exact damage it would have dealt (after attack and defense drops).
   - not pressed, too early / late, the other hero's key, a wrong letter, or the parry key off the beat = the hero takes the hit. Going for the parry is a gamble.
 
@@ -115,7 +115,7 @@ The current values; each lives in one constant in the code, so tuning is a one-l
 - Defense / attack drop: 25% for 4 rounds (GDD range 15–30%)
 - Thermal Shock bonus: +50%
 - MEATeor Shower defense drop chance: 40%
-- Dodge & parry: wind-up 0.3–0.8s, flight 0.7s, dodge window ±0.12s, parry window ±0.035s, a parry fills the SP pool (`DefenseRules.cs`)
+- Dodge & parry: wind-up 0.3–0.8s, flight 0.7s, dodge window ±0.25s, parry window ±0.035s, a parry fills the SP pool (`DefenseRules.cs`)
 - MEATeor Hammer parry counter: TBD (~15–20% of phase 2 HP)
 - Percent changes round to the nearest point, so small hits like a burn still feel them
 

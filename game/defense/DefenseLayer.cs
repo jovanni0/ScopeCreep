@@ -41,7 +41,6 @@ public partial class DefenseLayer : Control, I_DefenseInput
     private static readonly Color projectile_color = new("#8b5a2b");
     private static readonly Color fork_color       = new("#c8ccd4");
     private static readonly Color dust_color       = new("#a08060");
-    private static readonly Color dim_badge_color  = new(1, 1, 1, 0.45f);
     private static readonly Color hurt_color       = new(1, 0.25f, 0.25f);
     private static readonly Color white_hot        = new(3, 3, 3);
 
@@ -54,7 +53,6 @@ public partial class DefenseLayer : Control, I_DefenseInput
 
     private Control   boss_sprite  = null!;
     private Control   shake_target = null!;
-    private Label     hint         = null!;
     private ColorRect screen_flash = null!;
     private Tween?    boss_motion;
     private float     shake_strength;
@@ -67,7 +65,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
         public required Combatant.Hero hero;
         public required Control        sprite;
         public required string         action;
-        public required Label          badge;
+        public required DodgeBadge     badge;
 
         public Tween?  motion;
         public Vector2 rest_position;
@@ -113,23 +111,11 @@ public partial class DefenseLayer : Control, I_DefenseInput
         AddChild(screen_flash);
         screen_flash.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        hint = new Label
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter         = MouseFilterEnum.Ignore,
-            Visible             = false,
-        };
-        addOutline(hint, 26);
-        AddChild(hint);
-        hint.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
-        hint.OffsetTop    = 56;
-        hint.OffsetBottom = 56;
-
         foreach (var (hero, sprite, action, default_key) in heroes)
         {
             ensureAction(action, default_key);
 
-            var badge = makeBadge(keyName(action));
+            var badge = new DodgeBadge { key = keyName(action) };
             AddChild(badge);
             slots.Add(new HeroSlot { hero = hero, sprite = sprite, action = action, badge = badge });
         }
@@ -160,7 +146,6 @@ public partial class DefenseLayer : Control, I_DefenseInput
             prompt      = prompt,
         };
         active.Add(qte);
-        refreshHint();
 
         bool is_shower = attack == BossAttacks.meateor_shower;
 
@@ -182,7 +167,6 @@ public partial class DefenseLayer : Control, I_DefenseInput
         }
 
         active.Remove(qte);
-        refreshHint();
 
         if (qte.result is null)
         {
@@ -236,19 +220,15 @@ public partial class DefenseLayer : Control, I_DefenseInput
 
     public override void _Process(double delta)
     {
-        float pulse = 1.2f + 0.1f * Mathf.Sin(Time.GetTicksMsec() / 80f);
-
         foreach (var slot in slots)
         {
-            bool is_targeted = active.Any(it => it.slot == slot && it.result is null);
-            var  badge       = slot.badge;
-            var  top_center  = slot.sprite.GlobalPosition + new Vector2(slot.sprite.Size.X / 2, 0);
+            var pending    = active.FirstOrDefault(it => it.slot == slot && it.result is null);
+            var badge      = slot.badge;
+            var top_center = slot.sprite.GlobalPosition + new Vector2(slot.sprite.Size.X / 2, 0);
 
             badge.Visible        = !slot.hero.is_down;
-            badge.Modulate       = is_targeted ? Colors.Yellow : dim_badge_color;
-            badge.PivotOffset    = badge.Size / 2;
-            badge.Scale          = is_targeted ? Vector2.One * pulse : Vector2.One;
-            badge.GlobalPosition = top_center - new Vector2(badge.Size.X / 2, badge.Size.Y + 12);
+            badge.GlobalPosition = top_center - new Vector2(badge.Size.X / 2, badge.Size.Y + 8);
+            badge.track(pending is not null, pending?.throw_usec ?? 0, pending?.impact_usec ?? 0);
         }
 
         foreach (var qte in active.Where(it => it.result is null))
@@ -284,7 +264,6 @@ public partial class DefenseLayer : Control, I_DefenseInput
             }
         }
 
-        refreshHint();
     }
 
 
@@ -322,7 +301,6 @@ public partial class DefenseLayer : Control, I_DefenseInput
             floatText(qte.slot, asked is null ? "WRONG KEY" : "MISSED", hurt_color.Lightened(0.4f), 22);
         }
 
-        refreshHint();
     }
 
 
@@ -334,21 +312,6 @@ public partial class DefenseLayer : Control, I_DefenseInput
      *  reaches the boss.
      */
     public void showCounter(int amount) => counters.Enqueue(amount);
-
-
-    private void refreshHint()
-    {
-        var waiting = active.Where(it => it.result is null).ToList();
-
-        hint.Visible = waiting.Count > 0;
-        if (waiting.Count == 0) return;
-
-        string dodge   = string.Join(" + ", waiting.Select(it => $"[{it.slot.badge.Text}]"));
-        string parry   = string.Join(" + ", waiting.Select(it => $"[{it.parry_key}]"));
-        string targets = waiting.Count == 1 ? waiting[0].slot.hero.name : "everyone";
-
-        hint.Text = $"{waiting[0].attack.name} → {targets}!\nDodge {dodge} · Parry {parry} when the ring meets the circle";
-    }
 
 
     /**
@@ -699,30 +662,6 @@ public partial class DefenseLayer : Control, I_DefenseInput
         rise.TweenProperty(label, "position:y", label.Position.Y - 50, 0.8);
         rise.TweenProperty(label, "modulate:a", 0.0, 0.8).SetDelay(0.3);
         rise.Chain().TweenCallback(Callable.From(label.QueueFree));
-    }
-
-
-    private static Label makeBadge(string key)
-    {
-        var style = new StyleBoxFlat
-        {
-            BgColor     = new Color(0.1f, 0.1f, 0.12f, 0.9f),
-            BorderColor = Colors.White,
-        };
-        style.SetBorderWidthAll(2);
-        style.SetCornerRadiusAll(6);
-        style.SetContentMarginAll(6);
-
-        var badge = new Label
-        {
-            Text                = key,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter         = MouseFilterEnum.Ignore,
-        };
-        badge.AddThemeStyleboxOverride("normal", style);
-        badge.AddThemeFontSizeOverride("font_size", 22);
-
-        return badge;
     }
 
 
