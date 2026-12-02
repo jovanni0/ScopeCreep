@@ -41,6 +41,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
     private static readonly Color projectile_color = new("#8b5a2b");
     private static readonly Color fork_color       = new("#c8ccd4");
     private static readonly Color dust_color       = new("#a08060");
+    private static readonly Color broth_color      = new("#e8952e");
     private static readonly Color hurt_color       = new(1, 0.25f, 0.25f);
     private static readonly Color white_hot        = new(3, 3, 3);
 
@@ -148,17 +149,23 @@ public partial class DefenseLayer : Control, I_DefenseInput
         active.Add(qte);
 
         bool is_shower = attack == BossAttacks.meateor_shower;
+        bool is_broth  = attack == BossAttacks.scalding_broth;
 
         windUp(tell);
         if (is_shower)
         {
             tossMeatballs(tell);
         }
+        if (is_broth)
+        {
+            heatUp(tell);
+        }
         await wait(tell);
 
         qte.throw_usec  = Time.GetTicksUsec();
         qte.impact_usec = usecFromNow(DefenseRules.FLIGHT_TIME);   // measured from the actual throw
-        var (projectile, direction) = is_shower ? launchMeteor(slot) : launchProjectile(slot);
+        var (projectile, direction) = is_shower ? launchMeteor(slot)
+                                  : launchProjectile(slot, is_broth ? broth_color : projectile_color);
         await wait(DefenseRules.FLIGHT_TIME);
 
         if (qte.result is null)
@@ -337,9 +344,9 @@ public partial class DefenseLayer : Control, I_DefenseInput
      *  The projectile speeds up as it flies, so it slams into the hero.
      *  Returns it with the direction it travels, which the dodge animation continues along.
      */
-    private (Panel projectile, Vector2 direction) launchProjectile(HeroSlot slot)
+    private (Panel projectile, Vector2 direction) launchProjectile(HeroSlot slot, Color color)
     {
-        var projectile = makeMeatball(PROJECTILE_SIZE, has_fork: false);
+        var projectile = makeMeatball(PROJECTILE_SIZE, has_fork: false, color);
         var from       = projectileSpot(boss_sprite);
         var to         = projectileSpot(slot.sprite);
 
@@ -350,6 +357,18 @@ public partial class DefenseLayer : Control, I_DefenseInput
                   .SetEase(Tween.EaseType.In);
 
         return (projectile, (to - from).Normalized());
+    }
+
+
+    /**
+     *  Scalding Broth's tell: the boss glows broth-orange while it winds up, then cools back down.
+     *  Placeholder until the art lands.
+     */
+    private void heatUp(double tell)
+    {
+        var glow = boss_sprite.CreateTween();
+        glow.TweenProperty(boss_sprite, "modulate", broth_color, tell);
+        glow.TweenProperty(boss_sprite, "modulate", Colors.White, 0.3);
     }
 
 
@@ -416,10 +435,10 @@ public partial class DefenseLayer : Control, I_DefenseInput
     }
 
 
-    /** A brown ball; with a fork stuck in it for the MEATeor Shower. Placeholder until the art lands. */
-    private Panel makeMeatball(float size, bool has_fork)
+    /** A ball (brown unless told otherwise); with a fork stuck in it for the MEATeor Shower. Placeholder until the art lands. */
+    private Panel makeMeatball(float size, bool has_fork, Color? color = null)
     {
-        var style = new StyleBoxFlat { BgColor = projectile_color };
+        var style = new StyleBoxFlat { BgColor = color ?? projectile_color };
         style.SetCornerRadiusAll((int)(size / 2));
 
         var meatball = new Panel

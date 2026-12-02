@@ -66,12 +66,12 @@ Hovering an ability button or a status badge shows a short popup with what it do
   - *Flying Fists*: 12 damage to one hero.
 
 **Phase 2** (weak to fire, x2 damage):
-  - *Scalding Broth*: splash damage on both heroes + burn (15%).
+  - *Scalding Broth*: splash damage on both heroes + burn (100%).
   - *MEATeor Hammer*: a sweeping attack across the battlefield that goes back and forth a few times. if the heroes parry 3 times in a row (counted across both heroes), the boss takes massive damage.
 
 Weaknesses stack with Thermal Shock (ex: in phase 2, Thermal Shock on a frozen boss = fire weakness + Thermal Shock bonus).
 
-The boss picks one of its current phase's attacks at random each turn. Until Scalding Broth and MEATeor Hammer are in, phase 2 uses Flying Fists.
+The boss picks one of its current phase's attacks at random each turn. Until MEATeor Hammer is in, Flying Fists stands in for it in phase 2.
 
 ## Dodge & Parry
 
@@ -109,7 +109,7 @@ The current values; each lives in one constant in the code, so tuning is a one-l
 - Boss: 150 HP per phase (a phase lasts about 5 rounds at ~30 hero damage a round)
 - Heroes: 40 HP each
 - Hero damage: Firewall 10, FreezeFrame 10, Pixel Perfect 20; Hotfix heals 15 (`Ability.cs`)
-- Boss damage: Flying Fists 12, MEATeor Shower 9 (`BossAttacks.cs`)
+- Boss damage: Flying Fists 12, MEATeor Shower 9, Scalding Broth 7 (`BossAttacks.cs`)
 - Burn: 3 damage a round for 3 rounds, 20% from Firewall (`StatusRules.cs`)
 - Freeze: 20% from FreezeFrame
 - Defense / attack drop: 25% for 4 rounds (GDD range 15–30%)
@@ -127,10 +127,10 @@ The current values; each lives in one constant in the code, so tuning is a one-l
 | 2  | Spirit Points pool      | start 3SP, +3SP per round, cap 6SP, Burnout, Coffee Break +2SP               | all abilities                           | done                                            |
 | 3  | Damage & healing        | one damage and one heal function every ability goes through                 | every attack, Hotfix                    | done                                            |
 | 4  | Boss phases             | phase 1 -> heal to full -> phase 2, swaps attacks, weakness and sprite       | the boss                                | done (no sprite swap yet)                       |
-| 5  | Status effects          | burn and freeze, with durations, applied by chance                          | Firewall, FreezeFrame, Scalding Broth   | done (Scalding Broth not in yet)                |
+| 5  | Status effects          | burn and freeze, with durations, applied by chance                          | Firewall, FreezeFrame, Scalding Broth   | done                                            |
 | 6  | Stat modifiers          | defense drop and attack drop (25%, 4 rounds, refresh on reapply)             | Negative Space, MEATeor Shower          | done                                            |
 | 7  | Cleanse                 | remove debuffs from a hero                                                  | Git Revert, Thermal Shock               | done                                            |
-| 8  | Boss AI                 | picks one of the current phase's attacks at random each turn                | the boss turn                           | done (phase 2 attacks not in yet)               |
+| 8  | Boss AI                 | picks one of the current phase's attacks at random each turn                | the boss turn                           | done (MEATeor Hammer not in yet)                |
 | 9  | Dodge & parry           | dodge key per hero, parry quick time event with a random key and a ring     | every boss attack                       | done                                            |
 | 10 | Hit/miss & chance rolls | miss chance, debuff chances, seedable RNG                                   | Pixel Perfect, all chance-based debuffs | chance rolls done; Pixel Perfect miss not yet   |
 | 11 | Elemental weakness      | fire / ice damage types, x2 against the phase's weakness                    | Firewall, FreezeFrame, Burn             | done                                            |

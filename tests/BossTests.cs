@@ -28,7 +28,7 @@ public class BossTests
     }
 
 
-    private static Battle newBattle(double roll, DefenseResult defense = DefenseResult.HIT)
+    private static Battle newBattle(double roll, DefenseResult defense = DefenseResult.HIT, BossAttack? attack = null)
     {
         var state = new BattleState();
         state.heroes.Add(Combatant.Hero.coder());
@@ -37,7 +37,7 @@ public class BossTests
         return new Battle(state)
         {
             rng           = new FixedRoll(roll),
-            boss_brain    = new FixedBrain(BossAttacks.meateor_shower),
+            boss_brain    = new FixedBrain(attack ?? BossAttacks.meateor_shower),
             defense_input = new FixedDefense(defense),
         };
     }
@@ -82,6 +82,18 @@ public class BossTests
         await battle.runBossTurn();
 
         Assert.Empty(heroesWith(battle, StatusEffect.DEFENSE_DROP));
+    }
+
+
+    [Fact]
+    public async Task scaldingBrothHitsBothHeroesAndAlwaysBurnsThem()
+    {
+        var battle = newBattle(roll: 0.999, attack: BossAttacks.scalding_broth);   // the worst roll NextDouble can give
+
+        await battle.runBossTurn();
+
+        Assert.All(battle.state.heroes, it => Assert.True(it.hp <= it.max_hp - BossAttacks.scalding_broth.damage));   // "<=": the new burn ticks once as the round ends
+        Assert.Equal(battle.state.heroes, heroesWith(battle, StatusEffect.BURN));
     }
 
 

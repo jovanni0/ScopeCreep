@@ -21,15 +21,19 @@ public static class BossAttacks
     public static readonly BossAttack meateor_shower = new(
         "MEATeor Shower", 9, hits_all: false, debuff: StatusEffect.DEFENSE_DROP, debuff_chance: 0.4);
 
+    /** Broth splashes over both heroes and always burns the ones it hits. Low damage, since it hits twice. */
+    public static readonly BossAttack scalding_broth = new(
+        "Scalding Broth", 7, hits_all: true, debuff: StatusEffect.BURN, debuff_chance: 1.0);
+
 
     /**
      *  The attacks the boss picks from in each phase.
-     *  Phase 2's Scalding Broth and MEATeor Hammer aren't in yet, so Flying Fists stands in for them.
+     *  MEATeor Hammer isn't in yet, so Flying Fists stands in for it in phase 2.
      */
     public static IReadOnlyList<BossAttack> forPhase(BossPhase phase) => phase switch
     {
         BossPhase.PHASE_1 => [flying_fists, meateor_shower],
-        BossPhase.PHASE_2 => [flying_fists],
+        BossPhase.PHASE_2 => [flying_fists, scalding_broth],
         _ => throw new UnreachableException()
     };
 }
