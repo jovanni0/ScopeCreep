@@ -67,11 +67,11 @@ Hovering an ability button or a status badge shows a short popup with what it do
 
 **Phase 2** (weak to fire, x2 damage):
   - *Scalding Broth*: splash damage on both heroes + burn (100%).
-  - *MEATeor Hammer*: a sweeping attack across the battlefield that goes back and forth a few times. if the heroes parry 3 times in a row (counted across both heroes), the boss takes massive damage.
+  - *MEATeor Hammer*: a sweeping attack that goes back and forth across both heroes 3 times (6 impacts, 5 damage each, answered one at a time). Every 3 parries in a row (counted across both heroes) the boss takes 25 extra damage on top of the parry's counter; any non-parry resets the count.
 
 Weaknesses stack with Thermal Shock (ex: in phase 2, Thermal Shock on a frozen boss = fire weakness + Thermal Shock bonus).
 
-The boss picks one of its current phase's attacks at random each turn. Until MEATeor Hammer is in, Flying Fists stands in for it in phase 2.
+The boss picks one of its current phase's attacks at random each turn.
 
 ## Dodge & Parry
 
@@ -80,7 +80,7 @@ The boss winds up for a random time (0.3–0.8s) so the timing can't be memorize
   - **parry**: a random key from the bottom row (Z X C V B N M), shown on the spot where the attack will land. During the wind-up a big ring waits around the key; when the boss throws, the ring starts closing, always at the same speed, and meets the key's circle on the impact. The key lights up gold for the parry window: pressed within 0.035s of the impact, no damage, no debuff, the SP pool fills up completely, and the attack flies back into the boss for the exact damage it would have dealt (after attack and defense drops).
   - not pressed, too early / late, the other hero's key, a wrong letter, or the parry key off the beat = the hero takes the hit. Going for the parry is a gamble.
 
-The first press decides, so mashing doesn't work. Heroes targeted by the same attack never get the same parry key. Attacks that hit both heroes (Scalding Broth, MEATeor Hammer) need both heroes answered.
+The first press decides, so mashing doesn't work. Heroes targeted by the same attack never get the same parry key. Scalding Broth hits both heroes at once and needs both answered; MEATeor Hammer's impacts come one at a time.
 
 Boss damage should be tuned assuming the player misses about half the time.
 
@@ -109,14 +109,14 @@ The current values; each lives in one constant in the code, so tuning is a one-l
 - Boss: 150 HP per phase (a phase lasts about 5 rounds at ~30 hero damage a round)
 - Heroes: 40 HP each
 - Hero damage: Firewall 10, FreezeFrame 10, Pixel Perfect 20; Hotfix heals 15 (`Ability.cs`)
-- Boss damage: Flying Fists 12, MEATeor Shower 9, Scalding Broth 7 (`BossAttacks.cs`)
+- Boss damage: Flying Fists 12, MEATeor Shower 9, Scalding Broth 7, MEATeor Hammer 5 per impact (`BossAttacks.cs`)
 - Burn: 3 damage a round for 3 rounds, 20% from Firewall (`StatusRules.cs`)
 - Freeze: 20% from FreezeFrame
 - Defense / attack drop: 25% for 4 rounds (GDD range 15–30%)
 - Thermal Shock bonus: +50%
 - MEATeor Shower defense drop chance: 40%
 - Dodge & parry: wind-up 0.3–0.8s, flight 0.7s, dodge window ±0.25s, parry window ±0.035s, a parry fills the SP pool (`DefenseRules.cs`)
-- MEATeor Hammer parry counter: TBD (~15–20% of phase 2 HP)
+- MEATeor Hammer: 3 sweeps; parry chain of 3 deals +25 (~17% of phase 2 HP)
 - Percent changes round to the nearest point, so small hits like a burn still feel them
 
 ## Mechanics
@@ -130,12 +130,12 @@ The current values; each lives in one constant in the code, so tuning is a one-l
 | 5  | Status effects          | burn and freeze, with durations, applied by chance                          | Firewall, FreezeFrame, Scalding Broth   | done                                            |
 | 6  | Stat modifiers          | defense drop and attack drop (25%, 4 rounds, refresh on reapply)             | Negative Space, MEATeor Shower          | done                                            |
 | 7  | Cleanse                 | remove debuffs from a hero                                                  | Git Revert, Thermal Shock               | done                                            |
-| 8  | Boss AI                 | picks one of the current phase's attacks at random each turn                | the boss turn                           | done (MEATeor Hammer not in yet)                |
+| 8  | Boss AI                 | picks one of the current phase's attacks at random each turn                | the boss turn                           | done                                            |
 | 9  | Dodge & parry           | dodge key per hero, parry quick time event with a random key and a ring     | every boss attack                       | done                                            |
 | 10 | Hit/miss & chance rolls | miss chance, debuff chances, seedable RNG                                   | Pixel Perfect, all chance-based debuffs | chance rolls done; Pixel Perfect miss not yet   |
 | 11 | Elemental weakness      | fire / ice damage types, x2 against the phase's weakness                    | Firewall, FreezeFrame, Burn             | done                                            |
 | 12 | Thermal Shock           | +50% fire damage on a frozen character, stacks with weakness, clears both   | Firewall, Burn + FreezeFrame            | done                                            |
-| 13 | Parry chain             | 3 parries in a row across both heroes -> massive damage to the boss         | MEATeor Hammer                          | not yet                                         |
+| 13 | Parry chain             | 3 parries in a row across both heroes -> massive damage to the boss         | MEATeor Hammer                          | done                                            |
 
 ## Task Split
 

@@ -42,6 +42,7 @@ public partial class DefenseLayer : Control, I_DefenseInput
     private static readonly Color fork_color       = new("#c8ccd4");
     private static readonly Color dust_color       = new("#a08060");
     private static readonly Color broth_color      = new("#e8952e");
+    private static readonly Color hammer_color     = new("#6e6e78");
     private static readonly Color hurt_color       = new(1, 0.25f, 0.25f);
     private static readonly Color white_hot        = new(3, 3, 3);
 
@@ -150,22 +151,27 @@ public partial class DefenseLayer : Control, I_DefenseInput
 
         bool is_shower = attack == BossAttacks.meateor_shower;
         bool is_broth  = attack == BossAttacks.scalding_broth;
+        bool is_hammer = attack == BossAttacks.meateor_hammer;
 
         windUp(tell);
         if (is_shower)
         {
             tossMeatballs(tell);
         }
-        if (is_broth)
+        if (is_broth || is_hammer)
         {
-            heatUp(tell);
+            glow(tell, is_broth ? broth_color : hammer_color);
         }
         await wait(tell);
 
         qte.throw_usec  = Time.GetTicksUsec();
         qte.impact_usec = usecFromNow(DefenseRules.FLIGHT_TIME);   // measured from the actual throw
         var (projectile, direction) = is_shower ? launchMeteor(slot)
-                                  : launchProjectile(slot, is_broth ? broth_color : projectile_color);
+                                  : launchProjectile(slot, is_broth ? broth_color : is_hammer ? hammer_color : projectile_color);
+        if (is_hammer)
+        {
+            projectile.Scale = new Vector2(2.5f, 0.6f);   // a flat hammer head; placeholder until the art lands
+        }
         await wait(DefenseRules.FLIGHT_TIME);
 
         if (qte.result is null)
@@ -361,14 +367,14 @@ public partial class DefenseLayer : Control, I_DefenseInput
 
 
     /**
-     *  Scalding Broth's tell: the boss glows broth-orange while it winds up, then cools back down.
+     *  Scalding Broth's and MEATeor Hammer's tell: the boss takes the attack's color while it winds up, then fades back.
      *  Placeholder until the art lands.
      */
-    private void heatUp(double tell)
+    private void glow(double tell, Color color)
     {
-        var glow = boss_sprite.CreateTween();
-        glow.TweenProperty(boss_sprite, "modulate", broth_color, tell);
-        glow.TweenProperty(boss_sprite, "modulate", Colors.White, 0.3);
+        var tint = boss_sprite.CreateTween();
+        tint.TweenProperty(boss_sprite, "modulate", color, tell);
+        tint.TweenProperty(boss_sprite, "modulate", Colors.White, 0.3);
     }
 
 

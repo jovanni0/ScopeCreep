@@ -28,6 +28,16 @@ public class BossTests
     }
 
 
+    /** Answers each impact with the next result in line. */
+    private sealed class QueuedDefense(params DefenseResult[] results) : I_DefenseInput
+    {
+        private readonly Queue<DefenseResult> queue = new(results);
+
+
+        public Task<DefenseResult> resolve(BossAttack attack, Combatant.Hero target) => Task.FromResult(queue.Dequeue());
+    }
+
+
     private static Battle newBattle(double roll, DefenseResult defense = DefenseResult.HIT, BossAttack? attack = null)
     {
         var state = new BattleState();
@@ -94,6 +104,44 @@ public class BossTests
 
         Assert.All(battle.state.heroes, it => Assert.True(it.hp <= it.max_hp - BossAttacks.scalding_broth.damage));   // "<=": the new burn ticks once as the round ends
         Assert.Equal(battle.state.heroes, heroesWith(battle, StatusEffect.BURN));
+    }
+
+
+    [Fact]
+    public async Task meateorHammerHitsEachHeroOncePerSweep()
+    {
+        var battle = newBattle(roll: 0.0, attack: BossAttacks.meateor_hammer);
+
+        await battle.runBossTurn();
+
+        Assert.All(battle.state.heroes, it => Assert.Equal(it.max_hp - 3 * BossAttacks.meateor_hammer.damage, it.hp));
+    }
+
+
+    [Fact]
+    public async Task everyThirdParryInARowAddsTheChainDamage()
+    {
+        var battle = newBattle(roll: 0.0, DefenseResult.PARRY, BossAttacks.meateor_hammer);
+        int chains = 0;
+        battle.parry_chained += () => chains++;
+
+        await battle.runBossTurn();
+
+        Assert.Equal(2, chains);   // 6 parries = 2 chains
+        Assert.Equal(battle.state.boss.max_hp - 6 * BossAttacks.meateor_hammer.damage - 2 * BossAttacks.PARRY_CHAIN_DAMAGE, battle.state.boss.hp);
+    }
+
+
+    [Fact]
+    public async Task aMissBreaksTheParryChain()
+    {
+        var battle = newBattle(roll: 0.0, attack: BossAttacks.meateor_hammer);
+        battle.defense_input = new QueuedDefense(DefenseResult.PARRY, DefenseResult.PARRY, DefenseResult.HIT,
+                                                 DefenseResult.PARRY, DefenseResult.PARRY, DefenseResult.DODGE);
+
+        await battle.runBossTurn();
+
+        Assert.Equal(battle.state.boss.max_hp - 4 * BossAttacks.meateor_hammer.damage, battle.state.boss.hp);
     }
 
 

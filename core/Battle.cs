@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ScopeCreep.Core.boss;
 using ScopeCreep.Core.defense;
 using ScopeCreep.Core.enums;
 using ScopeCreep.Core.model;
@@ -30,6 +31,7 @@ public class Battle
     public event Action<BossAttack>?                    boss_attacking;   // the attack the boss picked, before anyone defends
     public event Action<Combatant, IReadOnlyList<StatusEffect>>? cleansed;   // the effects removed; empty if there were none
     public event Action<Combatant>?                     thermal_shocked;   // raised right before the boosted damage lands; the freeze and burn are already gone
+    public event Action?                                parry_chained;   // raised right before the chain counter lands with the parry that completed it
 
     public bool is_hero_phase_over => state.heroes.All(it => it.has_acted || it.is_down);
 
@@ -96,18 +98,57 @@ public class Battle
             ? state.heroes.Where(it => !it.is_down).ToList()
             : new List<Combatant.Hero> { pickRandomHero() };
 
-        // every target defends at the same time (an attack on both heroes needs both keys timed),
-        // and each result lands as soon as that target's defense is decided
-        await Task.WhenAll(targets.Select(async it => applyDefenseResult(it, attack, await defense_input.resolve(attack, it))));
+        if (attack.sweeps > 0)
+        {
+            await sweep(attack, targets);
+        }
+        else
+        {
+            // every target defends at the same time (an attack on both heroes needs both keys timed),
+            // and each result lands as soon as that target's defense is decided
+            await Task.WhenAll(targets.Select(async it => applyDefenseResult(it, attack, await defense_input.resolve(attack, it))));
+        }
 
         endRound();
     }
 
 
     /**
-     *  Hit: the hero takes the attack. Dodge: nothing happens. Parry: full SP and the boss takes the attack's damage.
+     *  A sweeping attack hits the targets one at a time, going back and forth across them.
+     *  Every PARRY_CHAIN parries in a row (across both heroes) add the chain damage to the parry that completes it.
      */
-    private void applyDefenseResult(Combatant.Hero target, BossAttack attack, DefenseResult result)
+    private async Task sweep(BossAttack attack, List<Combatant.Hero> targets)
+    {
+        int chain = 0;
+
+        for (int i = 0; i < attack.sweeps; i++)
+        {
+            foreach (var target in i % 2 == 0 ? targets : Enumerable.Reverse(targets))
+            {
+                if (target.is_down || state.status != BattleStatus.IN_PROGRESS) continue;
+
+                var result = await defense_input.resolve(attack, target);
+
+                chain = result == DefenseResult.PARRY ? chain + 1 : 0;
+                int bonus = 0;
+                if (chain == BossAttacks.PARRY_CHAIN)
+                {
+                    chain = 0;
+                    bonus = BossAttacks.PARRY_CHAIN_DAMAGE;
+                    parry_chained?.Invoke();
+                }
+
+                applyDefenseResult(target, attack, result, bonus);
+            }
+        }
+    }
+
+
+    /**
+     *  Hit: the hero takes the attack. Dodge: nothing happens. Parry: full SP and the boss takes the attack's damage,
+     *  plus the bonus (a parry chain's), as one counter.
+     */
+    private void applyDefenseResult(Combatant.Hero target, BossAttack attack, DefenseResult result, int bonus = 0)
     {
         defended?.Invoke(target, result);
 
@@ -125,7 +166,7 @@ public class Battle
                 break;
             case DefenseResult.PARRY:
                 gainSpiritPoints(BattleState.SP_CAP);   // a parry fills the whole pool
-                counterBoss(statModifiedDamage(state.boss, target, attack.damage));
+                counterBoss(statModifiedDamage(state.boss, target, attack.damage) + bonus);
                 break;
             default:
                 throw new UnreachableException();

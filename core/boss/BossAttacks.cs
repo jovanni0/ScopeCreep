@@ -25,15 +25,23 @@ public static class BossAttacks
     public static readonly BossAttack scalding_broth = new(
         "Scalding Broth", 7, hits_all: true, debuff: StatusEffect.BURN, debuff_chance: 1.0);
 
+    /** A hammer sweeps back and forth across both heroes: 3 sweeps, so 6 impacts with both heroes up. Low damage per impact. */
+    public static readonly BossAttack meateor_hammer = new("MEATeor Hammer", 5, hits_all: true, sweeps: 3);
+
+    /** Parries in a row (across both heroes) during a sweeping attack that trigger the chain counter. */
+    public const int PARRY_CHAIN = 3;
+
+    /** Extra damage the boss takes on a parry chain, on top of that parry's own counter (GDD: ~15–20% of phase 2 HP). */
+    public const int PARRY_CHAIN_DAMAGE = 25;
+
 
     /**
      *  The attacks the boss picks from in each phase.
-     *  MEATeor Hammer isn't in yet, so Flying Fists stands in for it in phase 2.
      */
     public static IReadOnlyList<BossAttack> forPhase(BossPhase phase) => phase switch
     {
         BossPhase.PHASE_1 => [flying_fists, meateor_shower],
-        BossPhase.PHASE_2 => [flying_fists, scalding_broth],
+        BossPhase.PHASE_2 => [scalding_broth, meateor_hammer],
         _ => throw new UnreachableException()
     };
 }
